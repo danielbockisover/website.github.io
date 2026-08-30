@@ -141,6 +141,16 @@
 
         <nav class="nav-list">
 
+            <!-- GAMES LINK (MOVED TO TOP) -->
+            <div id="games-wrapper" onmouseenter="openMenu('games-menu')" onmouseleave="closeMenus()">
+                <span class="nav-item" onclick="toggleMenu(event, 'games-menu')">games</span>
+
+                <ul id="games-menu" class="submenu">
+                    <li><a href="https://store.steampowered.com/app/3855760/SERPENT_AT_THE_VERNISSAGE/" target="_blank">Steam</a></li>
+                    <li><a href="https://danielbock.itch.io/" target="_blank">Itch.io</a></li>
+                </ul>
+            </div>
+
             <!-- MUSIC LINK -->
             <div id="music-wrapper" onmouseenter="openMenu('music-menu')" onmouseleave="closeMenus()">
                 <span class="nav-item" onclick="toggleMenu(event, 'music-menu')">music</span>
@@ -158,16 +168,6 @@
                 <ul id="books-menu" class="submenu">
                     <li><a href="https://www.goodreads.com/author/show/19985030.Daniel_Bock" target="_blank">Goodreads</a></li>
                     <li><a href="https://www.amazon.de/stores/author/B08JXTQQV5/allbooks" target="_blank">Amazon</a></li>
-                </ul>
-            </div>
-
-            <!-- GAMES LINK -->
-            <div id="games-wrapper" onmouseenter="openMenu('games-menu')" onmouseleave="closeMenus()">
-                <span class="nav-item" onclick="toggleMenu(event, 'games-menu')">games</span>
-
-                <ul id="games-menu" class="submenu">
-                    <li><a href="https://store.steampowered.com/app/3855760/SERPENT_AT_THE_VERNISSAGE/" target="_blank">Steam</a></li>
-                    <li><a href="https://danielbock.itch.io/" target="_blank">Itch.io</a></li>
                 </ul>
             </div>
 
