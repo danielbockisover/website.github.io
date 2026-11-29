@@ -98,12 +98,25 @@
             color: var(--accent);
             outline: none;
         }
+
+        /* Phones: one word per line, much bigger text */
+        @media (max-width: 600px) {
+            main {
+                font-size: 19vw;
+                line-height: 0.85;
+            }
+
+            h1 br { display: none; }
+
+            h1 .w,
+            nav a { display: block; }
+        }
     </style>
 </head>
 <body>
 
     <main>
-        <h1>Daniel Bock<br>is over.</h1>
+        <h1><span class="w">Daniel</span> <span class="w">Bock</span><br><span class="w">is</span> <span class="w">over.</span></h1>
 
         <nav>
             <p><a href="https://danielbock.bandcamp.com/" target="_blank" rel="noopener">Music.</a></p>
