@@ -52,6 +52,40 @@
             transition: color 0.15s ease;
         }
 
+        /* Music player */
+        .player {
+            margin-top: 2.5rem;
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .player iframe {
+            border: 0;
+            width: 100%;
+            height: 42px;
+            display: block;
+        }
+
+        .shuffle {
+            font-family: inherit;
+            text-transform: inherit;
+            font-size: 0.8rem;
+            letter-spacing: 0.05em;
+            background: none;
+            border: 0;
+            padding: 0;
+            margin-top: 0.4rem;
+            cursor: pointer;
+            color: var(--text);
+            transition: color 0.15s ease;
+        }
+
+        .shuffle:hover,
+        .shuffle:focus-visible {
+            color: var(--accent);
+            outline: none;
+        }
+
         footer {
             margin-top: auto;
             padding-top: 2rem;
@@ -81,7 +115,49 @@
         </nav>
     </main>
 
+    <div class="player">
+        <iframe id="bc-player" title="Daniel Bock on Bandcamp" seamless></iframe>
+        <button class="shuffle" type="button" onclick="playRandom()">Another one.</button>
+    </div>
+
     <footer>&copy; Daniel Bock. // All rights reserved.</footer>
+
+    <script>
+        // Your Bandcamp albums: [album ID, number of tracks]
+        // To add a new release: open its Bandcamp page, Share/Embed,
+        // copy the album= number from the embed code, and add a line here.
+        const ALBUMS = [
+            [3079007523, 8],   // Taourirt
+            [2268584670, 28],  // SERPENT AT THE VERNISSAGE
+            [3436564497, 6],   // Wild Tangerines
+            [8229073,    23],  // beautiful freaks of the desert
+            [2459917166, 7],   // Benevolent Tourists
+            [2018311468, 9],   // Califauxnia
+            [2219025674, 5],   // Haunting By The Shore
+            [1669396196, 7],   // Summer on Alba Mons
+            [3722842825, 18],  // Unfocused
+            [1426050510, 25]   // The Darkest: Drafts 2008-2018
+        ];
+
+        function playRandom() {
+            // Every track has the same chance, no matter which album it's on
+            const total = ALBUMS.reduce((sum, a) => sum + a[1], 0);
+            let pick = Math.floor(Math.random() * total);
+
+            for (const [id, count] of ALBUMS) {
+                if (pick < count) {
+                    document.getElementById('bc-player').src =
+                        'https://bandcamp.com/EmbeddedPlayer/album=' + id +
+                        '/size=small/bgcol=ffffff/linkcol=ff1f6e/t=' + (pick + 1) +
+                        '/transparent=true/';
+                    return;
+                }
+                pick -= count;
+            }
+        }
+
+        playRandom();
+    </script>
 
 </body>
 </html>
