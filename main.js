@@ -83,7 +83,7 @@ const camera = new THREE.PerspectiveCamera(CFG.fov, innerWidth / innerHeight, 0.
 camera.rotation.order = 'YXZ';
 
 if (renderer) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, touchUI ? 1.5 : 2)); // phones: fewer pixels, smoother
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NeutralToneMapping; // keeps colours saturated, like Godot
   renderer.toneMappingExposure = CFG.exposure;
@@ -93,7 +93,7 @@ if (renderer) {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = CFG.reflections;
   renderer.shadowMap.enabled = CFG.shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = touchUI ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // the room never moves: draw shadows once
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -496,6 +496,23 @@ function loop() {
   renderer.render(scene, camera);
 }
 
+// ---------- warm-up: avoid hitches the first time things come into view ----------
+async function warmUp() {
+  ui.enter.textContent = 'Preparing the room…';
+  // upload every texture to the graphics card now, not on first sight
+  const seen = new Set();
+  scene.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material))
+      for (const v of Object.values(m))
+        if (v && v.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); }
+  });
+  // build every shader now (lights, shadows, hover glow)
+  try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
+  // draw once; this also draws the lamp shadows
+  renderer.render(scene, camera);
+}
+
 // ---------- boot ----------
 async function boot() {
   try {
@@ -517,6 +534,7 @@ async function boot() {
           ui.enter.textContent = `Loading… ${(ev.loaded / 1048576).toFixed(1)} MB`;
         });
     setupRoom(gltf.scene);
+    await warmUp();
   } catch (e) {
     console.error(e);
     fail('The room didn’t load, but here are all the links.');
