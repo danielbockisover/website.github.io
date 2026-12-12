@@ -550,16 +550,19 @@ function onUp(e) {
 // ---------- loop ----------
 const timer = new THREE.Timer();
 timer.connect?.(document);
-// keep the frame rate up: lower the resolution a little when a device struggles, raise it again when there's room
+// keep the frame rate up: drop the resolution quickly when a device struggles, raise it slowly when there's room
 const maxRatio = Math.min(devicePixelRatio, touchUI ? 1.5 : 2);
-let ratio = maxRatio, fpsFrames = 0, fpsTime = 0;
+const minRatio = 0.4;  // lowest: 40% of normal resolution, a bit soft but smooth
+let ratio = maxRatio, fpsFrames = 0, fpsTime = 0, goodChecks = 0;
 function adaptResolution(raw) {
   fpsFrames++; fpsTime += raw;
-  if (fpsTime < 1.5) return;
+  if (fpsTime < 0.5) return;            // check twice a second
   const fps = fpsFrames / fpsTime;
   fpsFrames = 0; fpsTime = 0;
-  const next = fps < 45 ? Math.max(0.75, ratio - 0.25) : fps > 58 ? Math.min(maxRatio, ratio + 0.25) : ratio;
-  if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); }
+  let next = ratio;
+  if (fps < 50) { next = Math.max(minRatio, ratio * (fps < 30 ? 0.6 : 0.8)); goodChecks = 0; } // big drop when it's really bad
+  else if (fps > 58 && ++goodChecks >= 4) { next = Math.min(maxRatio, ratio * 1.15); goodChecks = 0; } // 2 s of smooth before going back up
+  if (Math.abs(next - ratio) > 0.01) { ratio = next; renderer.setPixelRatio(ratio); }
 }
 
 function loop() {
