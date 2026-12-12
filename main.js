@@ -16,6 +16,7 @@ import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 // ---------- settings you might want to tweak ----------
 const CFG = {
   model: 'room.glb',
+  modelMobile: 'room-mobile.glb', // phones/tablets: same room, smaller textures (iPhones run out of graphics memory otherwise)
   links: 'links.json',
   unit: 3,             // Blender units per real metre (this room is modelled at 3x)
   eyeHeight: 1.6,      // metres
@@ -688,7 +689,7 @@ async function boot() {
   try {
     const gltf = window.ROOM_DATA // preview builds embed the model instead of fetching room.glb
       ? await loader.parseAsync(Uint8Array.from(atob(window.ROOM_DATA), c => c.charCodeAt(0)).buffer, '')
-      : await loader.loadAsync(CFG.model, ev => {
+      : await loader.loadAsync(touchUI ? CFG.modelMobile : CFG.model, ev => {
           // GitHub sends the file compressed, so "total" can be smaller than what arrives: cap at 99%
           ui.enter.textContent = ev.total
             ? `Loading ${Math.min(99, Math.round((ev.loaded / ev.total) * 100))}%.`

@@ -7,7 +7,8 @@ A walkable 3D room. Objects in the room open links. Built with Three.js, no buil
 - `index.html`: the page (loading screen, menu, controls).
 - `main.js`: the room code (walking, collisions, clicking objects).
 - `links.json`: the site title, plus the label and URL for each link object.
-- `room.glb`: the room, exported from Blender.
+- `room.glb`: the room, exported from Blender (textures up to 1024 px, posters/records/screens up to 2048).
+- `room-mobile.glb`: the same room for phones and tablets, with smaller textures (512 px, posters 1024). iPhones run out of graphics memory with the big textures and show the room almost black.
 
 ## Updating the room from Blender
 
