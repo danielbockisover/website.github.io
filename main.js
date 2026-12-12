@@ -26,9 +26,16 @@ const CFG = {
   lookSpeed: 0.0022,   // mouse
   touchLook: 0.006,    // finger drag
   fov: 70,
-  exposure: 1.0,
-  fill: 1.0,           // strength of the soft fill light
-  lightScale: 0.006,   // Blender lamps export very bright (watts → candela); this tames them
+  // ---- mood ----
+  exposure: 0.65,
+  lightScale: 0.0022,  // Blender lamps export very bright (watts → candela); this tames them
+  lampColor: 0xffc23d, // warm yellow for the ceiling lamps (null = keep Blender's colour)
+  ambientSky: 0x5a48d8,    // cool purple-blue light filling the shadows…
+  ambientGround: 0x1c1430, // …and its colour from below
+  ambient: 0.7,
+  reflections: 0.08,   // neutral reflections on shiny things
+  shadows: true,       // lamps cast shadows (worked out once at load, so it stays fast)
+  glow: /^Lamp\d/i,    // objects named like this light up in lampColor (the lamp fittings)
   accent: 0xd4ff3a,    // hover glow colour
 };
 for (const k of ['eyeHeight', 'radius', 'walkSpeed', 'runSpeed', 'stepHeight', 'reach']) CFG[k] *= CFG.unit;
@@ -78,13 +85,16 @@ camera.rotation.order = 'YXZ';
 if (renderer) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping; // keeps colours saturated, like Godot
   renderer.toneMappingExposure = CFG.exposure;
   renderer.domElement.tabIndex = 0;
   document.body.prepend(renderer.domElement);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.35;
+  scene.environmentIntensity = CFG.reflections;
+  renderer.shadowMap.enabled = CFG.shadows;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false; // the room never moves: draw shadows once
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -143,7 +153,18 @@ function setupRoom(root) {
   });
 
   root.traverse(o => {
-    if (o.isLight) o.intensity *= CFG.lightScale;
+    if (o.isLight) {
+      o.intensity *= CFG.lightScale;
+      if (CFG.lampColor !== null && o.isPointLight) o.color.set(CFG.lampColor);
+      if (CFG.shadows && (o.isPointLight || o.isSpotLight)) {
+        o.castShadow = true;
+        o.shadow.mapSize.set(1024, 1024);
+        o.shadow.camera.near = 0.1 * CFG.unit;
+        o.shadow.camera.far = 25 * CFG.unit;
+        o.shadow.bias = -0.002;
+        o.shadow.normalBias = 0.02 * CFG.unit;
+      }
+    }
     if (o.userData.isSolid) o.traverse(c => { c.userData.isSolid = true; });
   });
   root.traverse(o => {
@@ -151,6 +172,13 @@ function setupRoom(root) {
     try { o.geometry.boundsTree || o.geometry.computeBoundsTree(); } catch (e) { /* plain raycast still works */ }
     o.userData.normalMatrix = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
     if (o.userData.isCollision) { walls.push(o); ground.push(o); return; }
+    o.castShadow = o.receiveShadow = CFG.shadows;
+    if (CFG.glow && CFG.glow.test(o.name) && o.material.emissive) {
+      o.material = o.material.clone();
+      o.material.emissive.set(CFG.lampColor ?? 0xffffff);
+      o.material.emissiveIntensity = 1.2;
+      o.castShadow = false; // don't block the lamp's own light
+    }
     pickables.push(o); ground.push(o);
     if (!hasCollision || o.userData.isSolid) walls.push(o);
   });
@@ -188,7 +216,8 @@ function setupRoom(root) {
   // lights: a soft fill always, plus a ceiling light if the model brought none
   const box = new THREE.Box3().setFromObject(root);
   const center = box.getCenter(new THREE.Vector3());
-  scene.add(new THREE.HemisphereLight(0xfff3e0, 0x3a2e26, (hasLights ? 0.4 : 0.75) * CFG.fill));
+  scene.add(new THREE.HemisphereLight(CFG.ambientSky, CFG.ambientGround, hasLights ? CFG.ambient : CFG.ambient * 2));
+  renderer.shadowMap.needsUpdate = true;
   if (!hasLights) {
     const p = new THREE.PointLight(0xffd9a8, 34, 0, 2);
     p.position.set(center.x, box.max.y - 0.8, center.z);
