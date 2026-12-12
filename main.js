@@ -543,8 +543,9 @@ async function boot() {
     const gltf = window.ROOM_DATA // preview builds embed the model instead of fetching room.glb
       ? await loader.parseAsync(Uint8Array.from(atob(window.ROOM_DATA), c => c.charCodeAt(0)).buffer, '')
       : await loader.loadAsync(CFG.model, ev => {
+          // GitHub sends the file compressed, so "total" can be smaller than what arrives: cap at 99%
           ui.enter.textContent = ev.total
-            ? `Loading ${Math.round((ev.loaded / ev.total) * 100)}%.`
+            ? `Loading ${Math.min(99, Math.round((ev.loaded / ev.total) * 100))}%.`
             : `Loading ${(ev.loaded / 1048576).toFixed(1)} MB.`;
         });
     setupRoom(gltf.scene);
