@@ -13,11 +13,14 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
+// bump this on every update so browsers fetch fresh files instead of old cached copies
+const VERSION = '2026-12-12-2';
+
 // ---------- settings you might want to tweak ----------
 const CFG = {
-  model: 'room.glb',
-  modelMobile: 'room-mobile.glb', // phones/tablets: same room, smaller textures (iPhones run out of graphics memory otherwise)
-  links: 'links.json',
+  model: 'room.glb?v=' + VERSION,
+  modelMobile: 'room-mobile.glb?v=' + VERSION, // phones/tablets: same room, smaller textures (iPhones run out of graphics memory otherwise)
+  links: 'links.json?v=' + VERSION,
   unit: 3,             // Blender units per real metre (this room is modelled at 3x)
   eyeHeight: 1.6,      // metres
   radius: 0.3,         // how close you can get to walls
