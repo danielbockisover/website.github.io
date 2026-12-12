@@ -78,13 +78,14 @@ button{font:inherit;cursor:pointer}
 #stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:var(--acid);opacity:.8}
 body.touch.playing #stick{display:block}
 body.touch #cross{display:none}
-#pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;background:rgba(14,15,12,.6);color:var(--ink);border:1px solid #3a3b34;width:44px;height:44px;font-size:18px}
+#pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;font:22px/1 var(--serif);color:var(--ink);background:rgba(17,17,17,.75);border:0;border-left:5px solid var(--acid);padding:10px 14px 12px;min-height:44px}
+#pause:active{color:var(--hover)}
 body.touch.playing #pause{display:block}
 #go{position:fixed;left:-9999px}
 </style>
 <div id="hud" hidden><div id="cross"></div><div id="tip"><b></b><small></small></div></div>
 <div id="stick"><i></i></div>
-<button id="pause" aria-label="Pause">II</button>
+<button id="pause" aria-label="Open the menu">menu</button>
 <a id="go" href="#" target="_blank" rel="noopener">link</a>
 
 <style>
@@ -96,7 +97,7 @@ body:not(.playing) #player{background:none;padding:0}
 #shuffle{font-family:var(--text);text-transform:lowercase;font-size:16px;background:none;border:0;padding:6px 0 2px;min-height:28px;color:var(--ink);cursor:pointer}
 #shuffle:hover,#shuffle:focus-visible{color:var(--hover)}
 /* phones: the walking stick lives bottom-left, so the player moves to the top */
-body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 88px))}
+body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 140px))}
 </style>
 <div id="player">
   <iframe id="bc-player" title="Daniel Bock on Bandcamp" seamless></iframe>
@@ -143,6 +144,6 @@ body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));wi
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
 } }
 </script>
-<script type="module" src="main.js?v=2026-12-12-2"></script>
+<script type="module" src="main.js?v=2026-12-12-3"></script>
 </body>
 </html>
