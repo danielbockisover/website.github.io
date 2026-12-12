@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-12-4';
+const VERSION = '2026-12-12-5';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -517,8 +517,8 @@ function onDown(e) {
   if (lookMode === 'lock') { if (e.button === 0) openLink(hover); return; }
   if (lookMode === 'touch' && e.clientX < innerWidth * 0.4 && stick.id === null) {
     stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY;
-    ui.stick.style.left = (e.clientX - 60) + 'px';
-    ui.stick.style.top = (e.clientY - 60) + 'px';
+    ui.stick.style.left = (e.clientX - 48) + 'px';
+    ui.stick.style.top = (e.clientY - 48) + 'px';
     ui.stick.style.bottom = 'auto';
     return;
   }
@@ -530,7 +530,7 @@ function onMove(e) {
   if (!playing) return;
   if (e.pointerId === stick.id) {
     let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy;
-    const d = Math.hypot(dx, dy), max = 50;
+    const d = Math.hypot(dx, dy), max = 40;
     if (d > max) { dx *= max / d; dy *= max / d; }
     stick.x = dx / max; stick.y = dy / max;
     if (d > 6) armed = null; // walking clears a tapped selection

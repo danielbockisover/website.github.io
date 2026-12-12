@@ -74,8 +74,8 @@ button{font:inherit;cursor:pointer}
 #tip.on{opacity:1}
 #tip b{display:block;font-family:var(--serif);font-weight:400;font-size:clamp(24px,4.5vw,36px);line-height:1.1;color:var(--acid);text-shadow:0 2px 3px #000,0 0 14px rgba(0,0,0,.85)}
 #tip small{font-size:14px;color:var(--ink);text-shadow:0 1px 2px #000,0 0 10px rgba(0,0,0,.9)}
-#stick{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;border:2px solid rgba(241,239,230,.35);display:none;z-index:6;pointer-events:none}
-#stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:var(--acid);opacity:.8}
+#stick{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;border:2px solid rgba(200,200,200,.22);display:none;z-index:6;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:rgba(200,200,200,.35)}
 body.touch.playing #stick{display:block}
 body.touch #cross{display:none}
 #pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;font:22px/1 var(--serif);color:var(--ink);background:rgba(17,17,17,.75);border:0;border-left:5px solid var(--acid);padding:10px 14px 12px;min-height:44px}
@@ -148,6 +148,6 @@ body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));wi
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
 } }
 </script>
-<script type="module" src="main.js?v=2026-12-12-4"></script>
+<script type="module" src="main.js?v=2026-12-12-5"></script>
 </body>
 </html>
