@@ -75,8 +75,8 @@ button{font:inherit;cursor:pointer}
 #tip b{display:block;font-family:var(--serif);font-weight:400;font-size:clamp(24px,4.5vw,36px);line-height:1.1;color:var(--acid);text-shadow:0 2px 3px #000,0 0 14px rgba(0,0,0,.85)}
 #tip small{font-size:14px;color:var(--ink);text-shadow:0 1px 2px #000,0 0 10px rgba(0,0,0,.9)}
 #stick{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;border:2px solid rgba(241,239,230,.35);display:none;z-index:6;pointer-events:none}
-#stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:rgba(212,255,58,.75)}
-body.touch #stick{display:block}
+#stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:var(--acid);opacity:.8}
+body.touch.playing #stick{display:block}
 body.touch #cross{display:none}
 #pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;background:rgba(14,15,12,.6);color:var(--ink);border:1px solid #3a3b34;width:44px;height:44px;font-size:18px}
 body.touch.playing #pause{display:block}
