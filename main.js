@@ -80,6 +80,7 @@ function fail(msg) {
 
 // ---------- renderer ----------
 let renderer;
+let gpuName = '';
 try {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
@@ -102,6 +103,12 @@ if (renderer) {
   scene.environmentIntensity = CFG.reflections;
   renderer.shadowMap.enabled = CFG.shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap; // the soft variant costs a lot per pixel, especially in Firefox
+  gpuName = (() => {
+    try {
+      const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    } catch (e) { return ''; }
+  })();
   renderer.shadowMap.autoUpdate = false; // the room never moves: draw shadows once
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -550,10 +557,34 @@ function onUp(e) {
 // ---------- loop ----------
 const timer = new THREE.Timer();
 timer.connect?.(document);
+// ---------- quality levels ----------
+// 2 = full (soft lamp shadows), 1 = light (hard, cheap shadows), 0 = no shadows.
+// Built-in graphics (Intel, phones…) start on 1; anything that still struggles steps down on its own.
+// For testing: add ?quality=0, 1 or 2 to the address.
+const weakGPU = touchUI ||
+  (/intel|iris|uhd|hd graphics|mali|adreno|powervr|apple gpu|swiftshader|llvmpipe|basic render|radeon\(tm\) graphics|vega \d+ graphics/i.test(gpuName)
+   && !/rtx|gtx|quadro|radeon rx|arc a\d/i.test(gpuName));
+const forced = new URLSearchParams(location.search).get('quality');
+let quality = forced !== null ? Math.max(0, Math.min(2, +forced || 0)) : weakGPU ? 1 : 2;
+function applyQuality() {
+  const on = CFG.shadows && quality > 0;
+  renderer.shadowMap.enabled = on;
+  renderer.shadowMap.type = quality >= 2 ? THREE.PCFShadowMap : THREE.BasicShadowMap;
+  scene.traverse(o => {
+    if (o.isLight && o.shadow) {
+      o.shadow.map?.dispose(); o.shadow.map = null;
+      o.shadow.mapSize.set(quality >= 2 ? 1024 : 512, quality >= 2 ? 1024 : 512);
+    }
+    if (o.isMesh) for (const m of [].concat(o.material)) m.needsUpdate = true;
+  });
+  renderer.shadowMap.needsUpdate = true;
+  console.info(`[room] graphics: ${gpuName || 'unknown'} → quality ${quality}`);
+}
+
 // keep the frame rate up: drop the resolution quickly when a device struggles, raise it slowly when there's room
-const maxRatio = Math.min(devicePixelRatio, touchUI ? 1.5 : 2);
+const maxRatio = Math.min(devicePixelRatio, touchUI ? 1.5 : weakGPU ? 1 : 2); // built-in graphics never render above 1x
 const minRatio = 0.4;  // lowest: 40% of normal resolution, a bit soft but smooth
-let ratio = maxRatio, fpsFrames = 0, fpsTime = 0, goodChecks = 0;
+let ratio = maxRatio, fpsFrames = 0, fpsTime = 0, goodChecks = 0, badChecks = 0;
 function adaptResolution(raw) {
   fpsFrames++; fpsTime += raw;
   if (fpsTime < 0.5) return;            // check twice a second
@@ -563,6 +594,10 @@ function adaptResolution(raw) {
   if (fps < 50) { next = Math.max(minRatio, ratio * (fps < 30 ? 0.6 : 0.8)); goodChecks = 0; } // big drop when it's really bad
   else if (fps > 58 && ++goodChecks >= 4) { next = Math.min(maxRatio, ratio * 1.15); goodChecks = 0; } // 2 s of smooth before going back up
   if (Math.abs(next - ratio) > 0.01) { ratio = next; renderer.setPixelRatio(ratio); }
+  // already at low resolution and still slow for ~2 s: drop a quality level (one short hitch while it switches)
+  if (fps < 40 && ratio <= 0.6 && quality > 0) {
+    if (++badChecks >= 4) { quality--; badChecks = 0; applyQuality(); ratio = Math.min(maxRatio, 0.8); renderer.setPixelRatio(ratio); }
+  } else badChecks = 0;
 }
 
 function loop() {
@@ -619,6 +654,8 @@ async function boot() {
             : `Loading ${(ev.loaded / 1048576).toFixed(1)} MB.`;
         });
     setupRoom(gltf.scene);
+    applyQuality();
+    renderer.setPixelRatio(ratio);
     await warmUp();
   } catch (e) {
     console.error(e);
