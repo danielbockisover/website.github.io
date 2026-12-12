@@ -1,0 +1,17 @@
+{
+  "title": "daniel bock is over.",
+  "objects": {
+    "Record-Califauxnia":           { "label": "Califauxnia",              "sub": "Album · Bandcamp",  "url": "https://danielbock.bandcamp.com/album/califauxnia" },
+    "Record-Taourirt":              { "label": "Taourirt",                 "sub": "Album · Bandcamp",  "url": "https://danielbock.bandcamp.com/album/taourirt" },
+    "Record-WildTangerines":        { "label": "Wild Tangerines",          "sub": "Album · Bandcamp",  "url": "https://danielbock.bandcamp.com/album/wild-tangerines" },
+    "Record":                       { "label": "Unfocused",                "sub": "Album · Bandcamp",  "url": "https://danielbock.bandcamp.com/album/unfocused" },
+    "Poster-EzraBrandenburg":       { "label": "Ezra Brandenburg",         "sub": "Book · Amazon",     "url": "https://www.amazon.de/dp/3754338609" },
+    "Poster-Horeb":                 { "label": "Horeb",                    "sub": "Book · Amazon",     "url": "https://www.amazon.de/dp/3754338617" },
+    "Poster-PfiffboilersFeuerwerk": { "label": "Pfiffboilers Feuerwerk",   "sub": "Book · Amazon",     "url": "https://www.amazon.de/dp/3696361909" },
+    "Poster-Glashütte":             { "label": "Die Glashütte",            "sub": "Book · Amazon",     "url": "https://www.amazon.de/dp/3758311594" },
+    "Poster-EarthShallWeep":        { "label": "Earth Shall Weep",         "sub": "Album · Spotify",   "url": "https://open.spotify.com/album/1ZsSSergcUfeadbfXfNB8e" },
+    "Poster-PromisedSouth":         { "label": "Promised South",           "sub": "Album · Spotify",   "url": "https://open.spotify.com/album/5fYyOwLb7lpzc4MAVRm4IE" },
+    "Screen":                       { "label": "All music",                "sub": "Bandcamp",          "url": "https://danielbock.bandcamp.com/" },
+    "Screen.001":                   { "label": "Serpent at the Vernissage", "sub": "Game · Steam",     "url": "https://store.steampowered.com/app/3855760/SERPENT_AT_THE_VERNISSAGE/" }
+  }
+}

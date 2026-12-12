@@ -1,0 +1,509 @@
+// daniel bock is over. — walkable 3D room portfolio
+// The room comes from room.glb (exported from Blender). How objects are found:
+//   links.json "objects"   Blender object name → link. Those objects become clickable.
+//   link_<id>              also clickable; URL from links.json "links".<id>
+//                          (or Blender custom properties url / label / sub on the object)
+//   name ends in -col      visible AND solid (same rule as Godot). -colonly = solid but hidden.
+//   collision...           invisible blockers. If nothing is solid, every mesh blocks.
+//   spawn                  an Empty where the visitor starts, looking along its green Y arrow
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+
+// ---------- settings you might want to tweak ----------
+const CFG = {
+  model: 'room.glb',
+  links: 'links.json',
+  unit: 3,             // Blender units per real metre (this room is modelled at 3x)
+  eyeHeight: 1.6,      // metres
+  radius: 0.3,         // how close you can get to walls
+  walkSpeed: 2.2,      // m/s
+  runSpeed: 4.2,       // m/s with Shift
+  stepHeight: 0.35,    // highest step you can walk up
+  reach: 5,            // max distance to click an object
+  lookSpeed: 0.0022,   // mouse
+  touchLook: 0.006,    // finger drag
+  fov: 70,
+  exposure: 1.0,
+  fill: 1.0,           // strength of the soft fill light
+  lightScale: 0.006,   // Blender lamps export very bright (watts → candela); this tames them
+  accent: 0xd4ff3a,    // hover glow colour
+};
+for (const k of ['eyeHeight', 'radius', 'walkSpeed', 'runSpeed', 'stepHeight', 'reach']) CFG[k] *= CFG.unit;
+
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
+const $ = id => document.getElementById(id);
+const ui = {
+  menu: $('menu'), title: $('title'), intro: $('intro'), bar: $('bar').firstElementChild,
+  enter: $('enter'), keys: $('keys'), plain: $('plain'), plainlist: $('plainlist'),
+  hud: $('hud'), cross: $('cross'), tip: $('tip'), stick: $('stick'), pause: $('pause'), go: $('go'),
+};
+ui.tipB = ui.tip.querySelector('b');
+ui.tipS = ui.tip.querySelector('small');
+ui.knob = ui.stick.querySelector('i');
+
+let touchUI = matchMedia('(pointer: coarse)').matches;
+function setTouchUI(on) {
+  touchUI = on;
+  document.body.classList.toggle('touch', on);
+  ui.keys.textContent = on
+    ? 'Left thumb walks, drag anywhere else to look. Tap something glowing to select it, tap again to open.'
+    : 'WASD or arrow keys to walk, Shift to run, mouse to look, click to open. Esc to pause.';
+}
+setTouchUI(touchUI);
+
+function fail(msg) {
+  ui.intro.textContent = msg;
+  ui.enter.hidden = true;
+  $('bar').hidden = true;
+  ui.plain.open = true;
+}
+
+// ---------- renderer ----------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  fail('Your browser can’t show the 3D room, but here are all the links.');
+}
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e0f0c);
+const camera = new THREE.PerspectiveCamera(CFG.fov, innerWidth / innerHeight, 0.05 * CFG.unit, 1500 * CFG.unit);
+camera.rotation.order = 'YXZ';
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = CFG.exposure;
+  renderer.domElement.tabIndex = 0;
+  document.body.prepend(renderer.domElement);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.35;
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+}
+
+// ---------- room data ----------
+let links = {};
+let objectLinks = {}; // sanitized Blender object name → link
+const walls = [];     // meshes you bump into
+const ground = [];    // meshes you can stand on
+const pickables = []; // visible meshes (so walls hide links behind them)
+const linkList = [];
+const ACCENT = new THREE.Color(CFG.accent);
+
+function buildPlainList() {
+  const items = linkList.length ? linkList : Object.entries(links).map(([id, l]) => ({ id, ...l }));
+  ui.plainlist.replaceChildren(...items.filter(l => l.url).map(l => {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = l.label || l.id;
+    if (l.sub) { const s = document.createElement('span'); s.textContent = l.sub; a.append(s); }
+    li.append(a);
+    return li;
+  }));
+}
+
+let solidMode = false; // true when the model marks its own solid objects
+const linkName = /^link[_-](.+?)(?:[._]?\d{3})?$/i;
+const solidName = /-col(only)?\d*$/i; // Godot-style: Wall-col, Wall-col.001 (the loader drops the dot)
+
+function setupRoom(root) {
+  scene.add(root);
+  root.updateMatrixWorld(true);
+  let hasCollision = false, hasLights = false, spawn = null;
+  const linkRoots = [];
+
+  root.traverse(o => {
+    if (o.isLight) hasLights = true;
+    const nm = o.name || '';
+    const solid = nm.match(solidName);
+    if (/^collision/i.test(nm) || (solid && solid[1])) { o.userData.isCollision = true; hasCollision = true; }
+    else if (solid) { o.userData.isSolid = true; hasCollision = true; }
+    if (/^spawn/i.test(nm) && !spawn) spawn = o;
+    if (objectLinks[nm]) { linkRoots.push({ node: o, id: nm, data: objectLinks[nm] }); return; }
+    const m = nm.match(linkName);
+    if (m || o.userData.url) linkRoots.push({ node: o, id: (m ? m[1] : nm).toLowerCase() });
+  });
+
+  // collision: hide it, give it a double-sided material so rays hit from both sides
+  const colMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  root.traverse(o => {
+    if (o.userData.isCollision) o.traverse(c => { c.userData.isCollision = true; c.visible = false; if (c.isMesh) c.material = colMat; });
+  });
+
+  root.traverse(o => {
+    if (o.isLight) o.intensity *= CFG.lightScale;
+    if (o.userData.isSolid) o.traverse(c => { c.userData.isSolid = true; });
+  });
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    try { o.geometry.boundsTree || o.geometry.computeBoundsTree(); } catch (e) { /* plain raycast still works */ }
+    o.userData.normalMatrix = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    if (o.userData.isCollision) { walls.push(o); ground.push(o); return; }
+    pickables.push(o); ground.push(o);
+    if (!hasCollision || o.userData.isSolid) walls.push(o);
+  });
+
+  // link objects (inner link_ wins over an outer one)
+  for (const { node, id, data } of linkRoots) {
+    const fromJson = data || links[id] || {};
+    const ud = node.userData;
+    const info = {
+      id,
+      url: fromJson.url || ud.url || '',
+      label: fromJson.label || ud.label || id,
+      sub: fromJson.sub || ud.sub || '',
+      mats: [],
+    };
+    if (!info.url) console.warn(`[room] ${node.name} has no URL in links.json`);
+    if (data) data.found = true;
+    node.traverse(c => {
+      if (!c.isMesh || c.userData.isCollision) return;
+      c.userData.link = info;
+      c.material = Array.isArray(c.material) ? c.material.map(m => m.clone()) : c.material.clone();
+      for (const m of [].concat(c.material)) {
+        if (!m.emissive) continue;
+        m.userData.e0 = m.emissive.clone();
+        m.userData.i0 = m.emissiveIntensity;
+        info.mats.push(m);
+      }
+    });
+    linkList.push(info);
+  }
+  for (const [k, v] of Object.entries(objectLinks)) if (!v.found) console.warn(`[room] links.json names "${k}", but the model has no object with that name`);
+  buildPlainList();
+
+  solidMode = hasCollision;
+  // lights: a soft fill always, plus a ceiling light if the model brought none
+  const box = new THREE.Box3().setFromObject(root);
+  const center = box.getCenter(new THREE.Vector3());
+  scene.add(new THREE.HemisphereLight(0xfff3e0, 0x3a2e26, (hasLights ? 0.4 : 0.75) * CFG.fill));
+  if (!hasLights) {
+    const p = new THREE.PointLight(0xffd9a8, 34, 0, 2);
+    p.position.set(center.x, box.max.y - 0.8, center.z);
+    scene.add(p);
+  }
+
+  // spawn
+  if (spawn) {
+    spawn.getWorldPosition(player.pos);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(spawn.getWorldQuaternion(new THREE.Quaternion()));
+    player.yaw = Math.atan2(-dir.x, -dir.z);
+  } else {
+    player.pos.set(center.x, box.min.y, center.z);
+  }
+  const g = groundAt(player.pos, 0.5);
+  if (g !== null) player.pos.y = g;
+  player.eyeY = player.pos.y + CFG.eyeHeight;
+  placeCamera();
+}
+
+// ---------- player & collision ----------
+const player = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, vy: 0, eyeY: CFG.eyeHeight };
+const ray = new THREE.Raycaster();
+ray.firstHitOnly = true;
+const DOWN = new THREE.Vector3(0, -1, 0);
+const DIRS = Array.from({ length: 12 }, (_, i) => {
+  const a = (i / 12) * Math.PI * 2;
+  return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+});
+const O = new THREE.Vector3(), N = new THREE.Vector3();
+
+function groundAt(p, from) {
+  O.set(p.x, p.y + from, p.z);
+  ray.set(O, DOWN);
+  ray.far = from + 50;
+  const hit = ray.intersectObjects(ground, false)[0];
+  return hit ? hit.point.y : null;
+}
+
+function pushOutOfWalls(p) {
+  const u = CFG.unit;
+  const heights = solidMode ? [0.12 * u, 0.5 * u, 1.0 * u, CFG.eyeHeight - 0.05 * u] : [CFG.stepHeight + 0.05 * u, 0.9 * u, CFG.eyeHeight - 0.05 * u];
+  for (let iter = 0; iter < 3; iter++) {
+    let moved = false;
+    for (const h of heights) {
+      for (const d of DIRS) {
+        O.set(p.x, p.y + h, p.z);
+        ray.set(O, d);
+        ray.far = CFG.radius;
+        const hit = ray.intersectObjects(walls, false)[0];
+        if (!hit || !hit.face) continue;
+        N.copy(hit.face.normal).applyMatrix3(hit.object.userData.normalMatrix);
+        N.y = 0;
+        if (N.lengthSq() < 1e-4) continue;
+        N.normalize();
+        const facing = N.dot(d);
+        if (facing > 0) N.negate();
+        const pen = CFG.radius - hit.distance * Math.abs(facing);
+        if (pen > 1e-4) { p.addScaledVector(N, pen); moved = true; }
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+const keys = new Set();
+const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 };
+const F = new THREE.Vector3(), R = new THREE.Vector3(), M = new THREE.Vector3();
+
+function update(dt) {
+  let f = 0, s = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
+  f -= stick.y; s += stick.x;
+  const len = Math.hypot(f, s);
+  if (len > 1) { f /= len; s /= len; }
+  const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? CFG.runSpeed : CFG.walkSpeed;
+  F.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  R.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  M.set(0, 0, 0).addScaledVector(F, f * speed * dt).addScaledVector(R, s * speed * dt);
+
+  const steps = Math.max(1, Math.ceil(M.length() / (CFG.radius * 0.5)));
+  M.divideScalar(steps);
+  for (let i = 0; i < steps; i++) { player.pos.add(M); pushOutOfWalls(player.pos); }
+
+  const g = groundAt(player.pos, CFG.stepHeight);
+  if (g !== null) {
+    if (g >= player.pos.y - 0.002) { player.pos.y = g; player.vy = 0; }
+    else {
+      player.vy -= 20 * CFG.unit * dt;
+      player.pos.y = Math.max(g, player.pos.y + player.vy * dt);
+      if (player.pos.y === g) player.vy = 0;
+    }
+  }
+  // smooth the eye so steps don't jolt
+  const target = player.pos.y + CFG.eyeHeight;
+  player.eyeY += (target - player.eyeY) * Math.min(1, dt * 14);
+  placeCamera();
+}
+
+function placeCamera() {
+  camera.position.set(player.pos.x, player.eyeY, player.pos.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  camera.updateMatrixWorld();
+}
+
+function look(dx, dy, k) {
+  player.yaw -= dx * k;
+  player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * k));
+}
+
+// ---------- picking & hover ----------
+const pickRay = new THREE.Raycaster();
+const NDC = new THREE.Vector2();
+let hover = null, armed = null;
+
+function pickAt(x, y) {
+  NDC.set(x, y);
+  pickRay.setFromCamera(NDC, camera);
+  pickRay.far = CFG.reach;
+  const hits = pickRay.intersectObjects(pickables, false);
+  if (!hits.length) return null;
+  // small things lying on a link (a pin on a record) don't block it
+  const near = hits[0].distance + 0.1 * CFG.unit;
+  for (const h of hits) { if (h.distance > near) break; if (h.object.userData.link) return h.object.userData.link; }
+  return null;
+}
+const toNDC = e => [(e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1];
+
+function glow(info, amt) {
+  for (const m of info.mats) {
+    m.emissive.copy(m.userData.e0);
+    if (amt > 0) { m.emissive.lerp(ACCENT, amt); m.emissiveIntensity = Math.max(1, m.userData.i0); }
+    else m.emissiveIntensity = m.userData.i0;
+  }
+}
+
+function setHover(info) {
+  if (info === hover) return;
+  if (hover) glow(hover, 0);
+  hover = info;
+  ui.cross.classList.toggle('on', !!info);
+  ui.tip.classList.toggle('on', !!info);
+  if (info) {
+    ui.tipB.textContent = info.label;
+    const action = touchUI ? 'tap again to open' : 'click to open';
+    ui.tipS.textContent = info.sub ? `${info.sub} · ${action}` : action;
+  }
+  renderer.domElement.style.cursor = info && lookMode === 'drag' ? 'pointer' : '';
+}
+
+function openLink(info) {
+  if (!info || !info.url) return;
+  ui.go.href = info.url;
+  ui.go.click();
+}
+
+// ---------- modes & input ----------
+let playing = false;
+let lookMode = 'lock'; // 'lock' (pointer lock), 'drag' (mouse drag fallback), 'touch'
+let mouseNDC = null;
+const canvas = () => renderer.domElement;
+
+async function start() {
+  playing = true;
+  document.body.classList.add('playing');
+  ui.menu.classList.add('gone');
+  ui.hud.hidden = false;
+  if (touchUI) { lookMode = 'touch'; return; }
+  try {
+    await canvas().requestPointerLock();
+    lookMode = 'lock';
+  } catch (e) {
+    lookMode = 'drag'; // e.g. inside an iframe that blocks pointer lock
+    canvas().focus();
+  }
+}
+
+function pause() {
+  playing = false;
+  document.body.classList.remove('playing');
+  keys.clear();
+  stick.x = stick.y = 0; stick.id = null;
+  setHover(null); armed = null;
+  ui.enter.textContent = 'Continue';
+  ui.menu.classList.remove('gone');
+  ui.hud.hidden = true;
+  ui.enter.focus();
+}
+
+ui.enter.addEventListener('click', start);
+ui.pause.addEventListener('click', pause);
+
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas()) lookMode = 'lock';
+  else if (playing && lookMode === 'lock') pause();
+});
+
+addEventListener('keydown', e => {
+  if (!playing) return;
+  if (e.code === 'Escape' && lookMode !== 'lock') { pause(); return; }
+  keys.add(e.code);
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+document.addEventListener('mousemove', e => {
+  if (playing && lookMode === 'lock') look(e.movementX, e.movementY, CFG.lookSpeed);
+});
+
+let drag = null;
+function onDown(e) {
+  if (e.pointerType === 'touch' && !touchUI) { setTouchUI(true); if (playing) lookMode = 'touch'; }
+  if (!playing) return;
+  if (lookMode === 'lock') { if (e.button === 0) openLink(hover); return; }
+  if (lookMode === 'touch' && e.clientX < innerWidth * 0.4 && stick.id === null) {
+    stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY;
+    ui.stick.style.left = (e.clientX - 60) + 'px';
+    ui.stick.style.top = (e.clientY - 60) + 'px';
+    ui.stick.style.bottom = 'auto';
+    return;
+  }
+  if (drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() };
+  canvas().setPointerCapture?.(e.pointerId);
+}
+function onMove(e) {
+  if (!playing) return;
+  if (e.pointerId === stick.id) {
+    let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy;
+    const d = Math.hypot(dx, dy), max = 50;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    stick.x = dx / max; stick.y = dy / max;
+    ui.knob.style.transform = `translate(${dx}px,${dy}px)`;
+    return;
+  }
+  if (lookMode === 'drag') mouseNDC = toNDC(e);
+  if (drag && e.pointerId === drag.id) {
+    look(e.clientX - drag.x, e.clientY - drag.y, lookMode === 'touch' ? CFG.touchLook : CFG.lookSpeed * 1.6);
+    drag.x = e.clientX; drag.y = e.clientY;
+  }
+}
+function onUp(e) {
+  if (e.pointerId === stick.id) {
+    stick.id = null; stick.x = stick.y = 0;
+    ui.knob.style.transform = '';
+    ui.stick.style.left = ui.stick.style.top = ui.stick.style.bottom = '';
+    return;
+  }
+  if (!drag || e.pointerId !== drag.id) return;
+  const tap = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8 && performance.now() - drag.t < 400;
+  drag = null;
+  if (!tap || !playing) return;
+  const info = pickAt(...toNDC(e));
+  if (lookMode === 'touch') {
+    if (info && info === armed) { openLink(info); armed = null; setHover(null); }
+    else { armed = info; setHover(info); }
+  } else openLink(info);
+}
+
+// ---------- loop ----------
+const timer = new THREE.Timer();
+timer.connect?.(document);
+function loop() {
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.05);
+  if (playing) {
+    update(dt);
+    if (lookMode === 'lock') setHover(pickAt(0, 0));
+    else if (lookMode === 'drag' && mouseNDC && !drag) setHover(pickAt(...mouseNDC));
+    if (hover) glow(hover, 0.2 + 0.1 * Math.sin(timer.getElapsed() * 6));
+  }
+  renderer.render(scene, camera);
+}
+
+// ---------- boot ----------
+async function boot() {
+  try {
+    const r = await fetch(CFG.links);
+    const j = await r.json();
+    links = j.links || {};
+    if (j.title) { ui.title.textContent = j.title; document.title = j.title; }
+    for (const [name, v] of Object.entries(j.objects || {})) objectLinks[THREE.PropertyBinding.sanitizeNodeName(name)] = { ...v };
+  } catch (e) { console.warn('[room] could not read links.json', e); }
+  buildPlainList();
+  if (!renderer) return;
+
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  try {
+    const gltf = window.ROOM_DATA // preview builds embed the model instead of fetching room.glb
+      ? await loader.parseAsync(Uint8Array.from(atob(window.ROOM_DATA), c => c.charCodeAt(0)).buffer, '')
+      : await loader.loadAsync(CFG.model, ev => {
+          if (ev.total) ui.bar.style.width = Math.round((ev.loaded / ev.total) * 100) + '%';
+          ui.enter.textContent = `Loading… ${(ev.loaded / 1048576).toFixed(1)} MB`;
+        });
+    setupRoom(gltf.scene);
+  } catch (e) {
+    console.error(e);
+    fail('The room didn’t load, but here are all the links.');
+    return;
+  }
+  ui.bar.style.width = '100%';
+  ui.enter.disabled = false;
+  ui.enter.textContent = 'Enter the room';
+  const c = canvas();
+  c.addEventListener('pointerdown', onDown);
+  c.addEventListener('pointermove', onMove);
+  c.addEventListener('pointerup', onUp);
+  c.addEventListener('pointercancel', onUp);
+  renderer.setAnimationLoop(loop);
+}
+boot();
+
+// small hook for testing in the browser console
+window.__room = { player, CFG, links: linkList, keys, pickAt, update, start };

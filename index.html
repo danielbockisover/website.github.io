@@ -1,175 +1,85 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>daniel bock is over.</title>
-
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap" rel="stylesheet">
-
-    <style>
-        :root {
-            --bg: #111;
-            --text: #f2f2f2;
-            --accent: #c6ff00;
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            font-family: 'Archivo Black', sans-serif;
-            background-color: var(--bg);
-            color: var(--text);
-            text-transform: uppercase;
-            min-height: 100vh;
-            padding: 3vw 4vw;
-            display: flex;
-            flex-direction: column;
-        }
-
-        main {
-            /* One size for everything, scales with the window */
-            font-size: clamp(2.5rem, 9vw, 7rem);
-            line-height: 0.85;
-            letter-spacing: 0.01em;
-        }
-
-        h1 {
-            font-size: inherit;
-            font-weight: normal;
-            color: var(--accent);
-            margin-bottom: 0.1em;
-        }
-
-        nav p { margin: 0; }
-
-        nav a {
-            color: var(--text);
-            text-decoration: none;
-            transition: color 0.15s ease;
-        }
-
-        /* Music player */
-        .player {
-            margin-top: 2.5rem;
-            width: 100%;
-            max-width: 420px;
-        }
-
-        .player iframe {
-            border: 0;
-            width: 100%;
-            height: 42px;
-            display: block;
-        }
-
-        .shuffle {
-            font-family: inherit;
-            text-transform: inherit;
-            font-size: 0.8rem;
-            letter-spacing: 0.05em;
-            background: none;
-            border: 0;
-            padding: 0;
-            margin-top: 0.4rem;
-            cursor: pointer;
-            color: var(--text);
-            transition: color 0.15s ease;
-        }
-
-        .shuffle:hover,
-        .shuffle:focus-visible {
-            color: var(--accent);
-            outline: none;
-        }
-
-        footer {
-            margin-top: auto;
-            padding-top: 2rem;
-            font-size: 0.8rem;
-            letter-spacing: 0.05em;
-        }
-
-        nav a:hover,
-        nav a:focus-visible {
-            color: var(--accent);
-            outline: none;
-        }
-
-        /* Phones: one word per line, much bigger text */
-        @media (max-width: 600px) {
-            main {
-                font-size: 19vw;
-                line-height: 0.85;
-            }
-
-            h1 br { display: none; }
-
-            h1 .w,
-            nav a { display: block; }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>daniel bock is over.</title>
+<meta name="claude:search" content="A walkable 3D room that works as a personal portfolio site. Visitors move around in first person and click objects such as an arcade cabinet, a record player and a bookshelf to open links to games, music and books. Chartreuse and black styling with heavy all-caps type, like a small explorable game level.">
+<meta name="description" content="Walk around the room. Everything that glows is a link.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e0f0c;--ink:#f1efe6;--acid:#d4ff3a;--dim:#8d8c84;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 Archivo,system-ui,sans-serif}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+h1,.big{font-family:"Archivo Black",Impact,sans-serif;text-transform:uppercase;line-height:1.02;font-weight:400}
+a{color:inherit}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acid);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
 
-    <main>
-        <h1><span class="w">Daniel</span> <span class="w">Bock</span><br><span class="w">is</span> <span class="w">over.</span></h1>
+<style>
+#menu{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px max(24px,env(safe-area-inset-left));background:rgba(14,15,12,.86);overflow:auto;transition:opacity .25s}
+#menu.gone{opacity:0;pointer-events:none}
+.card{width:min(560px,100%)}
+#menu h1{color:var(--acid);font-size:clamp(40px,9vw,72px);margin:0 0 16px}
+#menu p{margin:0 0 20px;color:var(--ink);max-width:46ch}
+#bar{height:6px;background:#2a2b25;margin:0 0 20px}
+#bar i{display:block;height:100%;width:0;background:var(--acid);transition:width .2s}
+#enter{background:var(--acid);color:var(--bg);border:0;padding:14px 26px;min-height:48px;font-family:"Archivo Black",sans-serif;text-transform:uppercase;font-size:18px}
+#enter:disabled{background:#2a2b25;color:var(--dim);cursor:wait}
+#menu .keys{color:var(--dim);font-size:14px;margin:16px 0 0}
+#plain{margin:28px 0 0;padding:20px 0 0;border-top:1px solid #2a2b25}
+#plain summary{color:var(--dim);font-size:14px;cursor:pointer;min-height:32px}
+#plain ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+#plain a{font-family:"Archivo Black",sans-serif;text-transform:uppercase;text-decoration:none;font-size:20px}
+#plain a:hover,#plain a:focus-visible{color:var(--acid)}
+#plain a span{font-family:Archivo,sans-serif;text-transform:none;color:var(--dim);font-size:14px;margin-left:8px}
+</style>
+<div id="menu">
+  <div class="card">
+    <h1 id="title">daniel bock is over.</h1>
+    <p id="intro">Walk around the room. Anything that lights up when you look at it is a link.</p>
+    <div id="bar" aria-hidden="true"><i></i></div>
+    <button id="enter" disabled>Loading…</button>
+    <p class="keys" id="keys">WASD or arrow keys to walk, Shift to run, mouse to look, click to open. Esc to pause.</p>
+    <details id="plain"><summary>Skip the room, just show the links</summary><ul id="plainlist"></ul></details>
+  </div>
+</div>
 
-        <nav>
-            <p><a href="https://danielbock.bandcamp.com/" target="_blank" rel="noopener">Music.</a></p>
-            <p>
-                <a href="https://store.steampowered.com/app/5095490/beautiful_freaks_of_the_desert/" target="_blank" rel="noopener">Steam.</a>
-                <a href="https://danielbock.itch.io/" target="_blank" rel="noopener">Itch.</a>
-            </p>
-            <p><a href="https://www.amazon.de/stores/author/B08JXTQQV5/allbooks" target="_blank" rel="noopener">Books.</a></p>
-        </nav>
-    </main>
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+#cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--ink);opacity:.7;transition:transform .12s,background .12s}
+#cross.on{background:var(--acid);opacity:1;transform:scale(1.8)}
+#tip{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .12s;white-space:nowrap;background:rgba(14,15,12,.78);padding:8px 16px 10px}
+#tip.on{opacity:1}
+#tip b{display:block;font-family:"Archivo Black",sans-serif;text-transform:uppercase;font-weight:400;font-size:clamp(20px,4vw,30px);color:var(--acid);text-shadow:0 2px 0 #000}
+#tip small{font-size:14px;color:var(--ink);text-shadow:0 1px 2px #000}
+#stick{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;border:2px solid rgba(241,239,230,.35);display:none;z-index:6;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:rgba(212,255,58,.75)}
+body.touch #stick{display:block}
+body.touch #cross{display:none}
+#pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;background:rgba(14,15,12,.6);color:var(--ink);border:1px solid #3a3b34;width:44px;height:44px;font-size:18px}
+body.touch.playing #pause{display:block}
+#go{position:fixed;left:-9999px}
+</style>
+<div id="hud" hidden><div id="cross"></div><div id="tip"><b></b><small></small></div></div>
+<div id="stick"><i></i></div>
+<button id="pause" aria-label="Pause">II</button>
+<a id="go" href="#" target="_blank" rel="noopener">link</a>
 
-    <div class="player">
-        <iframe id="bc-player" title="Daniel Bock on Bandcamp" seamless></iframe>
-        <button class="shuffle" type="button" onclick="playRandom()">Another one.</button>
-    </div>
-
-    <footer>&copy; Daniel Bock. // All rights reserved.</footer>
-
-    <script>
-        // Your Bandcamp albums: [album ID, number of tracks]
-        // To add a new release: open its Bandcamp page, Share/Embed,
-        // copy the album= number from the embed code, and add a line here.
-        const ALBUMS = [
-            [3079007523, 8],   // Taourirt
-            [2268584670, 28],  // SERPENT AT THE VERNISSAGE
-            [3436564497, 6],   // Wild Tangerines
-            [2459917166, 7],   // Benevolent Tourists
-            [2018311468, 9],   // Califauxnia
-            [2219025674, 5],   // Haunting By The Shore
-            [1669396196, 7],   // Summer on Alba Mons
-            [3722842825, 18],  // Unfocused
-            [1426050510, 25]   // The Darkest: Drafts 2008-2018
-        ];
-
-        function playRandom() {
-            // Every track has the same chance, no matter which album it's on
-            const total = ALBUMS.reduce((sum, a) => sum + a[1], 0);
-            let pick = Math.floor(Math.random() * total);
-
-            for (const [id, count] of ALBUMS) {
-                if (pick < count) {
-                    document.getElementById('bc-player').src =
-                        'https://bandcamp.com/EmbeddedPlayer/album=' + id +
-                        '/size=small/bgcol=111111/linkcol=c6ff00/t=' + (pick + 1) +
-                        '/transparent=true/';
-                    return;
-                }
-                pick -= count;
-            }
-        }
-
-        playRandom();
-    </script>
-
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
+} }
+</script>
+<script type="module" src="main.js"></script>
 </body>
 </html>
