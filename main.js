@@ -631,6 +631,47 @@ async function warmUp() {
   renderer.render(scene, camera);
 }
 
+// ---------- diagnostics: add ?debug=1 to the address ----------
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const dbgLog = [];
+if (DEBUG) {
+  for (const k of ['error', 'warn']) { const f = console[k].bind(console); console[k] = (...a) => { dbgLog.push(k + ': ' + a.join(' ').slice(0, 160)); f(...a); }; }
+  addEventListener('error', e => dbgLog.push('error: ' + e.message));
+}
+function debugPanel() {
+  if (!DEBUG) return;
+  const gl = renderer.getContext();
+  const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99;background:rgba(0,0,0,.85);color:#fff;font:12px/1.4 monospace;padding:8px;max-height:60vh;overflow:auto';
+  const info = document.createElement('pre'); info.style.cssText = 'margin:0;white-space:pre-wrap';
+  const btns = document.createElement('div'); btns.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px';
+  box.append(info, btns); document.body.append(box);
+  const lights = []; scene.traverse(o => { if (o.isLight) lights.push(o); });
+  const base = new Map(lights.map(l => [l, l.intensity]));
+  let plain = null;
+  const B = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'font:13px sans-serif;padding:8px 10px'; b.onclick = () => { fn(); render(); }; btns.append(b); };
+  B('lamps x4', () => lights.forEach(l => { if (l.isPointLight) l.intensity *= 4; }));
+  B('ambient x4', () => lights.forEach(l => { if (l.isHemisphereLight) l.intensity *= 4; }));
+  B('lights reset', () => lights.forEach(l => { l.intensity = base.get(l); }));
+  B('reflections x10', () => { scene.environmentIntensity *= 10; });
+  B('exposure +', () => { renderer.toneMappingExposure *= 1.5; });
+  B('plain grey materials', () => { scene.overrideMaterial = plain ? null : new THREE.MeshStandardMaterial({ color: 0xbbbbbb }); plain = !plain; });
+  B('no tone mapping', () => { renderer.toneMapping = renderer.toneMapping ? THREE.NoToneMapping : THREE.NeutralToneMapping; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); });
+  B('hide', () => box.remove());
+  function render() {
+    info.textContent = [
+      'gpu: ' + gpuName, 'quality: ' + quality + '  pixel ratio: ' + ratio.toFixed(2) + '  shadows: ' + renderer.shadowMap.enabled,
+      'highp float: ' + (hp && hp.precision) + '  tex units: ' + gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) + '  frag uniforms: ' + gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS),
+      'programs: ' + renderer.info.programs.length + '  calls: ' + renderer.info.render.calls,
+      'exposure: ' + renderer.toneMappingExposure.toFixed(2) + '  tone: ' + renderer.toneMapping + '  env: ' + scene.environmentIntensity.toFixed(2),
+      ...lights.map(l => `${l.type} ${l.name || ''} ${l.intensity.toFixed(1)}`),
+      ...dbgLog.slice(-8),
+    ].join('\n');
+  }
+  render(); setInterval(render, 1000);
+}
+
 // ---------- boot ----------
 async function boot() {
   try {
@@ -664,6 +705,7 @@ async function boot() {
   }
   ui.enter.disabled = false;
   ui.enter.textContent = 'Enter...';
+  debugPanel();
   const c = canvas();
   c.addEventListener('pointerdown', onDown);
   c.addEventListener('pointermove', onMove);
