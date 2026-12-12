@@ -80,7 +80,7 @@ body.touch.playing #stick{display:block}
 body.touch #cross{display:none}
 #pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;font:22px/1 var(--serif);color:var(--ink);background:rgba(17,17,17,.75);border:0;border-left:5px solid var(--acid);padding:10px 14px 12px;min-height:44px}
 #pause:active{color:var(--hover)}
-body.touch.playing #pause{display:block}
+body.touch.playing #pause{display:flex;align-items:center}
 #go{position:fixed;left:-9999px}
 </style>
 <div id="hud" hidden><div id="cross"></div><div id="tip"><b></b><small></small></div></div>
@@ -133,6 +133,10 @@ body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));wi
     }
   }
   document.getElementById('shuffle').addEventListener('click', playRandom);
+  // phones: the menu button matches the player's height
+  const player = document.getElementById('player'), menuBtn = document.getElementById('pause');
+  const ro = new ResizeObserver(() => { menuBtn.style.height = player.offsetHeight + 'px'; });
+  ro.observe(player);
   playRandom();
 }
 </script>
@@ -144,6 +148,6 @@ body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));wi
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
 } }
 </script>
-<script type="module" src="main.js?v=2026-12-12-3"></script>
+<script type="module" src="main.js?v=2026-12-12-4"></script>
 </body>
 </html>
