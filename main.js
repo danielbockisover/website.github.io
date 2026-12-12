@@ -60,7 +60,7 @@ function setTouchUI(on) {
   touchUI = on;
   document.body.classList.toggle('touch', on);
   ui.keys.textContent = on
-    ? 'Left thumb walks, drag anywhere else to look. Tap something glowing to select it, tap again to open.'
+    ? 'Left thumb walks, drag anywhere else to look. Whatever you look at lights up: tap it to open.'
     : 'WASD or arrow keys to walk, Shift to run, mouse to look, click to open. Esc to pause.';
 }
 setTouchUI(touchUI);
@@ -428,15 +428,17 @@ function glow(info, amt) {
   }
 }
 
-function setHover(info) {
-  if (info === hover) return;
+let hoverHow = '';
+function setHover(info, how = '') {
+  if (info === hover && how === hoverHow) return;
+  hoverHow = how;
   if (hover) glow(hover, 0);
   hover = info;
   ui.cross.classList.toggle('on', !!info);
   ui.tip.classList.toggle('on', !!info);
   if (info) {
     ui.tipB.textContent = info.label;
-    const action = touchUI ? 'tap again to open' : 'click to open';
+    const action = !touchUI ? 'click to open' : how === 'center' ? 'tap to open' : 'tap again to open';
     ui.tipS.textContent = info.sub ? `${info.sub} · ${action}` : action;
   }
   renderer.domElement.style.cursor = info && lookMode === 'drag' ? 'pointer' : '';
@@ -528,12 +530,14 @@ function onMove(e) {
     const d = Math.hypot(dx, dy), max = 50;
     if (d > max) { dx *= max / d; dy *= max / d; }
     stick.x = dx / max; stick.y = dy / max;
+    if (d > 6) armed = null; // walking clears a tapped selection
     ui.knob.style.transform = `translate(${dx}px,${dy}px)`;
     return;
   }
   if (lookMode === 'drag') mouseNDC = toNDC(e);
   if (drag && e.pointerId === drag.id) {
     look(e.clientX - drag.x, e.clientY - drag.y, lookMode === 'touch' ? CFG.touchLook : CFG.lookSpeed * 1.6);
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) armed = null; // looking around clears it too
     drag.x = e.clientX; drag.y = e.clientY;
   }
 }
@@ -550,8 +554,10 @@ function onUp(e) {
   if (!tap || !playing) return;
   const info = pickAt(...toNDC(e));
   if (lookMode === 'touch') {
-    if (info && info === armed) { openLink(info); armed = null; setHover(null); }
-    else { armed = info; setHover(info); }
+    // one tap opens what's already in focus (centre of the screen) or already selected;
+    // anything else gets selected first, like before
+    if (info && (info === armed || (info === hover && hoverHow === 'center'))) { openLink(info); armed = null; setHover(null); }
+    else { armed = info; setHover(info, 'tap'); }
   } else openLink(info);
 }
 
@@ -609,6 +615,7 @@ function loop() {
   if (playing) {
     update(dt);
     if (lookMode === 'lock') setHover(pickAt(0, 0));
+    else if (lookMode === 'touch') armed ? setHover(armed, 'tap') : setHover(pickAt(0, 0), 'center'); // invisible crosshair
     else if (lookMode === 'drag' && mouseNDC && !drag) setHover(pickAt(...mouseNDC));
     if (hover) glow(hover, 0.45 + 0.15 * Math.sin(timer.getElapsed() * 6));
   }
