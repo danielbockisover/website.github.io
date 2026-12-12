@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // ---------- settings you might want to tweak ----------
@@ -90,7 +91,7 @@ const camera = new THREE.PerspectiveCamera(CFG.fov, innerWidth / innerHeight, 0.
 camera.rotation.order = 'YXZ';
 
 if (renderer) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, touchUI ? 1.5 : 2)); // phones: fewer pixels, smoother
+  renderer.setPixelRatio(Math.min(devicePixelRatio, touchUI ? 1.5 : 2)); // phones: fewer pixels, smoother (adjusted live in the loop)
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NeutralToneMapping; // keeps colours saturated, like Godot
   renderer.toneMappingExposure = CFG.exposure;
@@ -100,7 +101,7 @@ if (renderer) {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = CFG.reflections;
   renderer.shadowMap.enabled = CFG.shadows;
-  renderer.shadowMap.type = touchUI ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // the soft variant costs a lot per pixel, especially in Firefox
   renderer.shadowMap.autoUpdate = false; // the room never moves: draw shadows once
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -223,6 +224,7 @@ function setupRoom(root) {
   buildPlainList();
 
   solidMode = hasCollision;
+  mergeStatic(root);
   // lights: a soft fill always, plus a ceiling light if the model brought none
   const box = new THREE.Box3().setFromObject(root);
   const center = box.getCenter(new THREE.Vector3());
@@ -246,6 +248,57 @@ function setupRoom(root) {
   if (g !== null) player.pos.y = g;
   player.eyeY = player.pos.y + CFG.eyeHeight;
   placeCamera();
+}
+
+// ---------- fewer draw calls: merge everything that isn't a link ----------
+// The room has hundreds of separate meshes; each one costs a draw call, which Firefox handles
+// much worse than Chrome. Meshes sharing a material are merged into one for drawing. The
+// originals stay (hidden) so walking, collisions and picking work exactly as before.
+function toFloat(a) {
+  const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
+  const get = ['getX', 'getY', 'getZ', 'getW'];
+  for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) out[i * k + c] = a.getComponent ? a.getComponent(i, c) : a[get[c]](i);
+  return new THREE.BufferAttribute(out, k);
+}
+function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const groups = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
+    if (o.userData.isCollision || o.userData.link || o.morphTargetInfluences) return;
+    let shown = true;
+    o.traverseAncestors(a => { if (!a.visible) shown = false; });
+    if (!shown || !o.visible) return;
+    // only merge meshes with the same material AND the same vertex data (uvs, colours…)
+    const attrs = Object.keys(o.geometry.attributes).sort();
+    const key = o.material.uuid + '|' + attrs.join(',');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  let before = 0, after = 0;
+  for (const meshes of groups.values()) {
+    before += meshes.length;
+    if (meshes.length < 2) { after++; continue; }
+    const names = Object.keys(meshes[0].geometry.attributes);
+    let merged = null;
+    try {
+      merged = mergeGeometries(meshes.map(m => {
+        const g = new THREE.BufferGeometry();
+        for (const n of names) g.setAttribute(n, toFloat(m.geometry.attributes[n]));
+        g.setIndex(m.geometry.index ? Array.from(m.geometry.index.array) : [...Array(g.attributes.position.count).keys()]);
+        g.applyMatrix4(m.matrixWorld);
+        return g;
+      }), false);
+    } catch (e) { merged = null; }
+    if (!merged) { after += meshes.length; continue; }
+    const mesh = new THREE.Mesh(merged, meshes[0].material);
+    mesh.castShadow = mesh.receiveShadow = CFG.shadows;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+    for (const m of meshes) m.visible = false;
+    after++;
+  }
+  console.info(`[room] merged ${before} meshes into ${after} draw groups`);
 }
 
 // ---------- player & collision ----------
@@ -497,9 +550,23 @@ function onUp(e) {
 // ---------- loop ----------
 const timer = new THREE.Timer();
 timer.connect?.(document);
+// keep the frame rate up: lower the resolution a little when a device struggles, raise it again when there's room
+const maxRatio = Math.min(devicePixelRatio, touchUI ? 1.5 : 2);
+let ratio = maxRatio, fpsFrames = 0, fpsTime = 0;
+function adaptResolution(raw) {
+  fpsFrames++; fpsTime += raw;
+  if (fpsTime < 1.5) return;
+  const fps = fpsFrames / fpsTime;
+  fpsFrames = 0; fpsTime = 0;
+  const next = fps < 45 ? Math.max(0.75, ratio - 0.25) : fps > 58 ? Math.min(maxRatio, ratio + 0.25) : ratio;
+  if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); }
+}
+
 function loop() {
   timer.update();
-  const dt = Math.min(timer.getDelta(), 0.05);
+  const raw = timer.getDelta();
+  const dt = Math.min(raw, 0.05);
+  if (playing) adaptResolution(raw);
   if (playing) {
     update(dt);
     if (lookMode === 'lock') setHover(pickAt(0, 0));
