@@ -8,13 +8,13 @@
 <meta name="description" content="Walk around the room. Everything that glows is a link.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Serif+Text:ital@0;1&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0e0f0c;--ink:#f1efe6;--acid:#d4ff3a;--dim:#8d8c84;color-scheme:dark}
+:root{--bar:clamp(8px,2.3vw,32px);--gut:calc(var(--bar) + clamp(16px,2.8vw,40px));--bg:#111;--ink:#f2f2f2;--acid:#9c8cff;--hover:#7b68f0;--serif:"DM Serif Display",Georgia,serif;--text:"DM Serif Text",Georgia,serif;--dim:#8d8c84;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 Archivo,system-ui,sans-serif}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 var(--text)}
 canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
-h1,.big{font-family:"Archivo Black",Impact,sans-serif;text-transform:uppercase;line-height:1.02;font-weight:400}
+h1{font-family:var(--serif);font-weight:400}
 a{color:inherit}
 button{font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--acid);outline-offset:3px}
@@ -24,42 +24,56 @@ button{font:inherit;cursor:pointer}
 <body>
 
 <style>
-#menu{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px max(24px,env(safe-area-inset-left));background:rgba(14,15,12,.86);overflow:auto;transition:opacity .25s}
+#menu{position:fixed;inset:0;z-index:10;overflow:auto;padding:3vw 4vw 170px calc(var(--gut) - var(--bar));border-left:var(--bar) solid var(--acid);font-family:var(--serif);text-transform:lowercase;transition:opacity .25s;
+  background:linear-gradient(90deg,rgba(17,17,17,.93) 0 42%,rgba(17,17,17,.55) 62%,rgba(17,17,17,.2) 85%)}
 #menu.gone{opacity:0;pointer-events:none}
-.card{width:min(560px,100%)}
-#menu h1{color:var(--acid);font-size:clamp(40px,9vw,72px);margin:0 0 16px}
-#menu p{margin:0 0 20px;color:var(--ink);max-width:46ch}
-#bar{height:6px;background:#2a2b25;margin:0 0 20px}
-#bar i{display:block;height:100%;width:0;background:var(--acid);transition:width .2s}
-#enter{background:var(--acid);color:var(--bg);border:0;padding:14px 26px;min-height:48px;font-family:"Archivo Black",sans-serif;text-transform:uppercase;font-size:18px}
-#enter:disabled{background:#2a2b25;color:var(--dim);cursor:wait}
-#menu .keys{color:var(--dim);font-size:14px;margin:16px 0 0}
-#plain{margin:28px 0 0;padding:20px 0 0;border-top:1px solid #2a2b25}
-#plain summary{color:var(--dim);font-size:14px;cursor:pointer;min-height:32px}
-#plain ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
-#plain a{font-family:"Archivo Black",sans-serif;text-transform:uppercase;text-decoration:none;font-size:20px}
-#plain a:hover,#plain a:focus-visible{color:var(--acid)}
-#plain a span{font-family:Archivo,sans-serif;text-transform:none;color:var(--dim);font-size:14px;margin-left:8px}
+#menu main{font-size:clamp(3rem,min(13.5vw,19vh),11rem);line-height:.8;letter-spacing:-.035em}
+#menu h1{font-size:inherit;font-weight:400;line-height:inherit;color:var(--acid);margin:0 0 .12em}
+#menu nav{font-size:.7em;line-height:.86;letter-spacing:-.02em}
+#menu nav p{margin:0}
+#menu nav a,#menu nav button{font:inherit;text-transform:inherit;letter-spacing:inherit;color:var(--ink);background:none;border:0;padding:0;text-decoration:none;cursor:pointer;transition:color .15s}
+#menu nav a:hover,#menu nav a:focus-visible,#menu nav button:hover:not(:disabled),#menu nav button:focus-visible{color:var(--hover);outline:none}
+#enter:disabled{color:#55534c;cursor:wait}
+#menu .keys{font:18px/1.5 var(--text);letter-spacing:0;text-transform:none;color:#a8a59a;margin:1.3rem 0 0;max-width:44ch}
+#showlinks{display:block;font:18px/1.5 var(--text);text-transform:none;color:#a8a59a;background:none;border:0;padding:8px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px}
+#showlinks:hover,#showlinks:focus-visible{color:var(--hover);outline:none}
+#menu main#plain{font-size:clamp(3rem,min(11vw,15vh),9rem)} /* links view has more lines: a bit smaller so it clears the player */
+@media (max-width:600px){
+  #menu{background:linear-gradient(180deg,rgba(17,17,17,.94) 0 55%,rgba(17,17,17,.6) 80%,rgba(17,17,17,.35))}
+  #menu main,#menu main#plain{font-size:22vw}
+  #menu h1 br{display:none}
+  #menu h1 .w,#menu nav a,#menu nav button{display:block;text-align:left}
+}
 </style>
 <div id="menu">
-  <div class="card">
-    <h1 id="title">daniel bock is over.</h1>
-    <p id="intro">Walk around the room. Anything that lights up when you look at it is a link.</p>
-    <div id="bar" aria-hidden="true"><i></i></div>
-    <button id="enter" disabled>Loading…</button>
+  <main id="start">
+    <h1><span class="w">Daniel</span> <span class="w">Bock</span><br><span class="w">is</span> <span class="w">over.</span></h1>
+    <nav>
+      <p><button id="enter" type="button" disabled>Loading.</button></p>
+    </nav>
     <p class="keys" id="keys">WASD or arrow keys to walk, Shift to run, mouse to look, click to open. Esc to pause.</p>
-    <details id="plain"><summary>Skip the room, just show the links</summary><ul id="plainlist"></ul></details>
-  </div>
+    <button id="showlinks" type="button">Skip the room, just show the links</button>
+  </main>
+  <main id="plain" hidden>
+    <h1><span class="w">Daniel</span> <span class="w">Bock</span><br><span class="w">is</span> <span class="w">over.</span></h1>
+    <nav>
+      <p><a href="https://danielbock.bandcamp.com/" target="_blank" rel="noopener">Music.</a></p>
+      <p><a href="https://store.steampowered.com/app/5095490/beautiful_freaks_of_the_desert/" target="_blank" rel="noopener">Steam.</a>
+         <a href="https://danielbock.itch.io/" target="_blank" rel="noopener">Itch.</a></p>
+      <p><a href="https://www.amazon.de/stores/author/B08JXTQQV5/allbooks" target="_blank" rel="noopener">Books.</a></p>
+      <p><button id="back" type="button">Room.</button></p>
+    </nav>
+  </main>
 </div>
 
 <style>
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 #cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--ink);opacity:.7;transition:transform .12s,background .12s}
 #cross.on{background:var(--acid);opacity:1;transform:scale(1.8)}
-#tip{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .12s;white-space:nowrap;background:rgba(14,15,12,.78);padding:8px 16px 10px}
+#tip{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .12s;white-space:nowrap}
 #tip.on{opacity:1}
-#tip b{display:block;font-family:"Archivo Black",sans-serif;text-transform:uppercase;font-weight:400;font-size:clamp(20px,4vw,30px);color:var(--acid);text-shadow:0 2px 0 #000}
-#tip small{font-size:14px;color:var(--ink);text-shadow:0 1px 2px #000}
+#tip b{display:block;font-family:var(--serif);font-weight:400;font-size:clamp(24px,4.5vw,36px);line-height:1.1;color:var(--acid);text-shadow:0 2px 3px #000,0 0 14px rgba(0,0,0,.85)}
+#tip small{font-size:14px;color:var(--ink);text-shadow:0 1px 2px #000,0 0 10px rgba(0,0,0,.9)}
 #stick{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;border:2px solid rgba(241,239,230,.35);display:none;z-index:6;pointer-events:none}
 #stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:rgba(212,255,58,.75)}
 body.touch #stick{display:block}
@@ -72,6 +86,55 @@ body.touch.playing #pause{display:block}
 <div id="stick"><i></i></div>
 <button id="pause" aria-label="Pause">II</button>
 <a id="go" href="#" target="_blank" rel="noopener">link</a>
+
+<style>
+#player{position:fixed;left:max(var(--gut),env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:20;width:min(420px,calc(100vw - 32px));background:rgba(17,17,17,.82);padding:8px 10px 6px}
+#foot{font-family:var(--text);font-size:15px;color:var(--ink);padding:10px 0 2px}
+body.playing #foot{display:none}
+body:not(.playing) #player{background:none;padding:0}
+#player iframe{border:0;width:100%;height:42px;display:block}
+#shuffle{font-family:var(--text);text-transform:lowercase;font-size:16px;background:none;border:0;padding:6px 0 2px;min-height:28px;color:var(--ink);cursor:pointer}
+#shuffle:hover,#shuffle:focus-visible{color:var(--hover)}
+/* phones: the walking stick lives bottom-left, so the player moves to the top */
+body.touch.playing #player{bottom:auto;top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 88px))}
+</style>
+<div id="player">
+  <iframe id="bc-player" title="Daniel Bock on Bandcamp" seamless></iframe>
+  <button id="shuffle" type="button">Another one.</button>
+  <footer id="foot">&copy; Daniel Bock. // All rights reserved.</footer>
+</div>
+<script>
+{
+  // Bandcamp albums: [album ID, number of tracks]
+  // To add a release: on its Bandcamp page use Share/Embed, copy the album= number, add a line.
+  const ALBUMS = [
+    [3079007523, 8],   // Taourirt
+    [2268584670, 28],  // SERPENT AT THE VERNISSAGE
+    [3436564497, 6],   // Wild Tangerines
+    [2459917166, 7],   // Benevolent Tourists
+    [2018311468, 9],   // Califauxnia
+    [2219025674, 5],   // Haunting By The Shore
+    [1669396196, 7],   // Summer on Alba Mons
+    [3722842825, 18],  // Unfocused
+    [1426050510, 25]   // The Darkest: Drafts 2008-2018
+  ];
+  const frame = document.getElementById('bc-player');
+  function playRandom() {
+    // every track has the same chance, whichever album it's on
+    let pick = Math.floor(Math.random() * ALBUMS.reduce((n, a) => n + a[1], 0));
+    for (const [id, count] of ALBUMS) {
+      if (pick < count) {
+        frame.src = 'https://bandcamp.com/EmbeddedPlayer/album=' + id +
+          '/size=small/bgcol=111111/linkcol=' + getComputedStyle(document.documentElement).getPropertyValue('--acid').trim().slice(1) + '/t=' + (pick + 1) + '/transparent=true/';
+        return;
+      }
+      pick -= count;
+    }
+  }
+  document.getElementById('shuffle').addEventListener('click', playRandom);
+  playRandom();
+}
+</script>
 
 <script type="importmap">
 { "imports": {

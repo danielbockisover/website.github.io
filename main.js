@@ -36,7 +36,7 @@ const CFG = {
   reflections: 0.08,   // neutral reflections on shiny things
   shadows: true,       // lamps cast shadows (worked out once at load, so it stays fast)
   glow: /^Lamp\d/i,    // objects named like this light up in lampColor (the lamp fittings)
-  accent: 0xd4ff3a,    // hover glow colour
+  accent: 'lift',      // hover glow: 'lift' = brighter in its own colours, or a colour like 0xffc23d
 };
 for (const k of ['eyeHeight', 'radius', 'walkSpeed', 'runSpeed', 'stepHeight', 'reach']) CFG[k] *= CFG.unit;
 
@@ -45,8 +45,8 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = id => document.getElementById(id);
 const ui = {
-  menu: $('menu'), title: $('title'), intro: $('intro'), bar: $('bar').firstElementChild,
-  enter: $('enter'), keys: $('keys'), plain: $('plain'), plainlist: $('plainlist'),
+  menu: $('menu'), start: $('start'), plain: $('plain'), enter: $('enter'), keys: $('keys'),
+  showlinks: $('showlinks'), back: $('back'),
   hud: $('hud'), cross: $('cross'), tip: $('tip'), stick: $('stick'), pause: $('pause'), go: $('go'),
 };
 ui.tipB = ui.tip.querySelector('b');
@@ -63,11 +63,18 @@ function setTouchUI(on) {
 }
 setTouchUI(touchUI);
 
+function showLinks(on) {
+  ui.start.hidden = on;
+  ui.plain.hidden = !on;
+  (on ? ui.plain.querySelector('a') : ui.enter.disabled ? ui.showlinks : ui.enter).focus();
+}
+ui.showlinks.addEventListener('click', () => showLinks(true));
+ui.back.addEventListener('click', () => showLinks(false));
+
 function fail(msg) {
-  ui.intro.textContent = msg;
-  ui.enter.hidden = true;
-  $('bar').hidden = true;
-  ui.plain.open = true;
+  ui.keys.textContent = msg;
+  ui.back.hidden = true;
+  showLinks(true);
 }
 
 // ---------- renderer ----------
@@ -109,9 +116,10 @@ const walls = [];     // meshes you bump into
 const ground = [];    // meshes you can stand on
 const pickables = []; // visible meshes (so walls hide links behind them)
 const linkList = [];
-const ACCENT = new THREE.Color(CFG.accent);
+const glowColor = () => new THREE.Color(CFG.accent === 'lift' ? 0xffffff : CFG.accent);
 
 function buildPlainList() {
+  if (!ui.plainlist) return; // the links view is now fixed text in index.html
   const items = linkList.length ? linkList : Object.entries(links).map(([id, l]) => ({ id, ...l }));
   ui.plainlist.replaceChildren(...items.filter(l => l.url).map(l => {
     const li = document.createElement('li');
@@ -203,6 +211,8 @@ function setupRoom(root) {
       for (const m of [].concat(c.material)) {
         if (!m.emissive) continue;
         m.userData.e0 = m.emissive.clone();
+        // let the glow follow the object's own picture instead of a flat wash
+        if (!m.emissiveMap && m.map && m.userData.e0.getHex() === 0) m.emissiveMap = m.map;
         m.userData.i0 = m.emissiveIntensity;
         info.mats.push(m);
       }
@@ -352,7 +362,7 @@ const toNDC = e => [(e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight)
 function glow(info, amt) {
   for (const m of info.mats) {
     m.emissive.copy(m.userData.e0);
-    if (amt > 0) { m.emissive.lerp(ACCENT, amt); m.emissiveIntensity = Math.max(1, m.userData.i0); }
+    if (amt > 0) { m.emissive.lerp(glowColor(), amt); m.emissiveIntensity = Math.max(1, m.userData.i0); }
     else m.emissiveIntensity = m.userData.i0;
   }
 }
@@ -404,7 +414,8 @@ function pause() {
   keys.clear();
   stick.x = stick.y = 0; stick.id = null;
   setHover(null); armed = null;
-  ui.enter.textContent = 'Continue';
+  ui.enter.textContent = 'Continue...';
+  showLinks(false);
   ui.menu.classList.remove('gone');
   ui.hud.hidden = true;
   ui.enter.focus();
@@ -419,6 +430,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 addEventListener('keydown', e => {
+  // Esc on the links view goes back to the start screen
+  if (e.code === 'Escape' && !ui.plain.hidden && !ui.back.hidden) { showLinks(false); return; }
   if (!playing) return;
   if (e.code === 'Escape' && lookMode !== 'lock') { pause(); return; }
   keys.add(e.code);
@@ -491,14 +504,14 @@ function loop() {
     update(dt);
     if (lookMode === 'lock') setHover(pickAt(0, 0));
     else if (lookMode === 'drag' && mouseNDC && !drag) setHover(pickAt(...mouseNDC));
-    if (hover) glow(hover, 0.2 + 0.1 * Math.sin(timer.getElapsed() * 6));
+    if (hover) glow(hover, 0.45 + 0.15 * Math.sin(timer.getElapsed() * 6));
   }
   renderer.render(scene, camera);
 }
 
 // ---------- warm-up: avoid hitches the first time things come into view ----------
 async function warmUp() {
-  ui.enter.textContent = 'Preparing the room…';
+  ui.enter.textContent = 'Preparing.';
   // upload every texture to the graphics card now, not on first sight
   const seen = new Set();
   scene.traverse(o => {
@@ -519,7 +532,7 @@ async function boot() {
     const r = await fetch(CFG.links);
     const j = await r.json();
     links = j.links || {};
-    if (j.title) { ui.title.textContent = j.title; document.title = j.title; }
+    if (j.title) document.title = j.title;
     for (const [name, v] of Object.entries(j.objects || {})) objectLinks[THREE.PropertyBinding.sanitizeNodeName(name)] = { ...v };
   } catch (e) { console.warn('[room] could not read links.json', e); }
   buildPlainList();
@@ -530,8 +543,9 @@ async function boot() {
     const gltf = window.ROOM_DATA // preview builds embed the model instead of fetching room.glb
       ? await loader.parseAsync(Uint8Array.from(atob(window.ROOM_DATA), c => c.charCodeAt(0)).buffer, '')
       : await loader.loadAsync(CFG.model, ev => {
-          if (ev.total) ui.bar.style.width = Math.round((ev.loaded / ev.total) * 100) + '%';
-          ui.enter.textContent = `Loading… ${(ev.loaded / 1048576).toFixed(1)} MB`;
+          ui.enter.textContent = ev.total
+            ? `Loading ${Math.round((ev.loaded / ev.total) * 100)}%.`
+            : `Loading ${(ev.loaded / 1048576).toFixed(1)} MB.`;
         });
     setupRoom(gltf.scene);
     await warmUp();
@@ -540,9 +554,8 @@ async function boot() {
     fail('The room didn’t load, but here are all the links.');
     return;
   }
-  ui.bar.style.width = '100%';
   ui.enter.disabled = false;
-  ui.enter.textContent = 'Enter the room';
+  ui.enter.textContent = 'Enter...';
   const c = canvas();
   c.addEventListener('pointerdown', onDown);
   c.addEventListener('pointermove', onMove);

@@ -11,6 +11,7 @@
     "Poster-Glashütte":             { "label": "Die Glashütte",            "sub": "Book · Amazon",     "url": "https://www.amazon.de/dp/3758311594" },
     "Poster-EarthShallWeep":        { "label": "The Earth Shall Weep",         "sub": "Album · Spotify",   "url": "https://open.spotify.com/album/1ZsSSergcUfeadbfXfNB8e" },
     "Poster-PromisedSouth":         { "label": "The Promised South",           "sub": "Album · Spotify",   "url": "https://open.spotify.com/album/5fYyOwLb7lpzc4MAVRm4IE" },
+    "Poster-Haunting":              { "label": "Haunting By The Shore",    "sub": "Album · Bandcamp",  "url": "https://danielbock.bandcamp.com/album/haunting-by-the-shore" },
     "Screen":                       { "label": "All music",                "sub": "Bandcamp",          "url": "https://danielbock.bandcamp.com/" },
     "Screen.001":                   { "label": "Serpent at the Vernissage", "sub": "Game · Steam",     "url": "https://store.steampowered.com/app/3855760/SERPENT_AT_THE_VERNISSAGE/" }
   }
