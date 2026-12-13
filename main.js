@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-13-22';
+const VERSION = '2026-12-13-23';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -678,7 +678,8 @@ function setupLook() {
   if (!LOOK) return;
   const [w, h] = lookSize();
   lookRT = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, depthBuffer: true });
-  const pal = (PALETTES[+LP.get('pal') || 0]).map(c => new THREE.Color(c));
+  // the shader writes these straight to the screen, so keep them in screen (sRGB) values, not linear
+  const pal = (PALETTES[+LP.get('pal') || 0]).map(c => new THREE.Color(c).convertLinearToSRGB());
   postMat = new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: lookRT.texture }, res: { value: new THREE.Vector2(w, h) },
       p0: { value: pal[0] }, p1: { value: pal[1] }, p2: { value: pal[2] },
