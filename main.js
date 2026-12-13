@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-13-1';
+const VERSION = '2026-12-13-20';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -63,10 +63,22 @@ function setTouchUI(on) {
   touchUI = on;
   document.body.classList.toggle('touch', on);
   ui.keys.textContent = on
-    ? 'Left thumb walks, drag anywhere else to look. Whatever you look at lights up: tap it to open.'
+    ? 'Slide your thumb on the left side to walk, drag on the right to look. Whatever you look at lights up: tap it to open.'
     : 'WASD or arrow keys to walk, Shift to run, mouse to look, click to open. Esc to pause.';
 }
 setTouchUI(touchUI);
+
+// the big ENTER... / CONTINUE... line shrinks just enough to fit on narrow screens
+function fitEnter() {
+  const el = ui.enter;
+  el.style.fontSize = '';
+  const avail = el.parentElement.clientWidth;
+  const need = el.scrollWidth;
+  if (need > avail) el.style.fontSize = (parseFloat(getComputedStyle(el).fontSize) * avail / need * 0.98) + 'px';
+}
+function setEnter(text) { ui.enter.textContent = text; fitEnter(); }
+addEventListener('resize', fitEnter);
+document.fonts?.ready.then(fitEnter);
 
 function showLinks(on) {
   ui.start.hidden = on;
@@ -203,6 +215,16 @@ function setupRoom(root) {
     if (!hasCollision || o.userData.isSolid) walls.push(o);
   });
 
+  // is a texture mostly black? (sampled small)
+  function isDark(tex) {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 16;
+      const g = c.getContext('2d'); g.drawImage(tex.image, 0, 0, 16, 16);
+      const d = g.getImageData(0, 0, 16, 16).data; let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      return s / (d.length / 4) < 50;
+    } catch (e) { return false; }
+  }
   // link objects (inner link_ wins over an outer one)
   for (const { node, id, data } of linkRoots) {
     const fromJson = data || links[id] || {};
@@ -210,7 +232,7 @@ function setupRoom(root) {
     const info = {
       id,
       url: fromJson.url || ud.url || '',
-      label: fromJson.label || ud.label || id,
+      label: 'label' in fromJson ? fromJson.label : ud.label || id, // "label": "" = glow only, no text
       sub: fromJson.sub || ud.sub || '',
       mats: [],
     };
@@ -224,7 +246,8 @@ function setupRoom(root) {
         if (!m.emissive) continue;
         m.userData.e0 = m.emissive.clone();
         // let the glow follow the object's own picture instead of a flat wash
-        if (!m.emissiveMap && m.map && m.userData.e0.getHex() === 0) m.emissiveMap = m.map;
+        // (but a mostly black picture, like a vinyl, would barely glow: that one gets the flat wash)
+        if (!m.emissiveMap && m.map && m.userData.e0.getHex() === 0 && !isDark(m.map)) m.emissiveMap = m.map;
         m.userData.i0 = m.emissiveIntensity;
         info.mats.push(m);
       }
@@ -438,11 +461,12 @@ function setHover(info, how = '') {
   if (hover) glow(hover, 0);
   hover = info;
   ui.cross.classList.toggle('on', !!info);
-  ui.tip.classList.toggle('on', !!info);
+  ui.tip.classList.toggle('on', !!(info && info.label));
   if (info) {
     ui.tipB.textContent = info.label;
     const action = !touchUI ? 'click to open' : how === 'center' ? 'tap to open' : 'tap again to open';
-    ui.tipS.textContent = info.sub ? `${info.sub} · ${action}` : action;
+    ui.tipS.textContent = !info.url ? info.sub : info.sub ? `${info.sub} · ${action}` : action;
+    ui.tipS.style.display = ui.tipS.textContent ? '' : 'none';
   }
   renderer.domElement.style.cursor = info && lookMode === 'drag' ? 'pointer' : '';
 }
@@ -480,7 +504,7 @@ function pause() {
   keys.clear();
   stick.x = stick.y = 0; stick.id = null;
   setHover(null); armed = null;
-  ui.enter.textContent = 'Continue...';
+  setEnter('Continue...');
   showLinks(false);
   ui.menu.classList.remove('gone');
   ui.hud.hidden = true;
@@ -622,12 +646,132 @@ function loop() {
     else if (lookMode === 'drag' && mouseNDC && !drag) setHover(pickAt(...mouseNDC));
     if (hover) glow(hover, 0.45 + 0.15 * Math.sin(timer.getElapsed() * 6));
   }
-  renderer.render(scene, camera);
+  renderFrame();
+}
+
+// ---------- LOOKS: optional retro rendering ----------
+// Turned on by window.SITE_LOOK in index.html, or for testing with ?look=dither&pal=6&two&keep=hover (or ?look=ps1).
+// Press L to switch it off and on.
+const LOOKCFG = Object.assign({}, window.SITE_LOOK || {}, Object.fromEntries(new URLSearchParams(location.search)));
+const LP = { get: k => (k in LOOKCFG ? String(LOOKCFG[k]) : null), has: k => k in LOOKCFG };
+const LOOK = LP.get('look');
+const PALETTES = [
+  ['#111111', '#7b68f0', '#ffc23d'],   // 0 night: black, violet, lamp yellow
+  ['#0e0b1a', '#6a55e0', '#ece6ff'],   // 1 violet mono
+  ['#1a0f0a', '#9a4f2a', '#f4d9a6'],   // 2 sepia / tobacco
+  ['#0d1410', '#3f6b45', '#c6ff00'],   // 3 handheld green (old lime)
+  ['#111111', '#ff4fa3', '#f2f2f2'],   // 4 hot pink
+  ['#111111', '#7a7a7a', '#f2f2f2'],   // 5 black, grey, white
+  ['#111111', '#111111', '#f2f2f2'],   // 6 pure black & white (1-bit, uses two=1)
+];
+let lookRT = null, postScene, postCam, postMat;
+// size of one retro pixel in screen points: phones get finer pixels (a portrait screen is narrow)
+function lookSize() {
+  const px = +LP.get('px') || (LOOK === 'ps1' ? 3 : 1.5);
+  return [Math.round(innerWidth / px), Math.round(innerHeight / px)];
+}
+function setupLook() {
+  if (!LOOK) return;
+  const [w, h] = lookSize();
+  lookRT = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, depthBuffer: true });
+  const pal = (PALETTES[+LP.get('pal') || 0]).map(c => new THREE.Color(c));
+  postMat = new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: lookRT.texture }, res: { value: new THREE.Vector2(w, h) },
+      p0: { value: pal[0] }, p1: { value: pal[1] }, p2: { value: pal[2] },
+      contrast: { value: +LP.get('c') || 1.25 }, two: { value: LP.has('two') ? 1 : 0 } },
+    defines: { MODE: LOOK === 'ps1' ? 0 : 1 },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `
+      uniform sampler2D tDiffuse; uniform vec2 res; uniform vec3 p0, p1, p2; uniform float contrast; uniform int two;
+      varying vec2 vUv;
+      float bayer4(vec2 p){ ivec2 i = ivec2(mod(p, 4.)); int k = i.x + i.y * 4;
+        float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[k] + .5) / 16.; }
+      void main(){
+        vec4 c = texture2D(tDiffuse, vUv);
+        gl_FragColor = c;
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        vec3 col = gl_FragColor.rgb;
+        vec2 px = floor(vUv * res);
+        float b = bayer4(px);
+      #if MODE == 0
+        // PS1: 15-bit colour (32 levels per channel) with the console's ordered dither
+        col = floor(col * 31. + b) / 31.;
+        gl_FragColor = vec4(col, 1.);
+      #else
+        float l = dot(col, vec3(.299, .587, .114));
+        l = clamp((l - .5) * contrast + .5, 0., 1.);
+        vec3 o;
+        if (two == 1) { o = l > b ? p2 : p0; }    // 1-bit: black or white
+        else {
+          float v = l * 2.;               // 3 colours = 2 steps
+          float base = floor(v);
+          float lvl = base + step(b, v - base);
+          o = lvl < .5 ? p0 : lvl < 1.5 ? p1 : p2;
+        }
+        gl_FragColor = vec4(o, 1.);
+      #endif
+      }`,
+  });
+  postMat.toneMapped = true;
+  postScene = new THREE.Scene();
+  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+  postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  renderer.domElement.style.imageRendering = 'pixelated';
+  addEventListener('resize', () => { const [w2, h2] = lookSize(); lookRT.setSize(w2, h2); postMat.uniforms.res.value.set(w2, h2); });
+  // PS1 wobble: snap every vertex to a coarse screen grid
+  if (LOOK === 'ps1') {
+    const snap = (+LP.get('snap') || 1) * h / 2;
+    scene.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (m.userData.snapped) continue; m.userData.snapped = true;
+        m.onBeforeCompile = sh => {
+          sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+            { vec2 g = vec2(${(snap * innerWidth / innerHeight).toFixed(1)}, ${snap.toFixed(1)});
+              vec4 p = gl_Position; p.xy = floor(p.xy / p.w * g + .5) / g * p.w; gl_Position = p; }`);
+        };
+        m.customProgramCacheKey = () => 'ps1snap';
+        m.needsUpdate = true;
+      }
+    });
+  }
+}
+// keep=1: posters, records and screens stay in full colour and full resolution on top of the dithered room
+const KEEP = LP.has('keep') ? (LP.get('keep') || 'all') : null; // 'all' = every link in colour, 'hover' = only the one you look at
+let keepLists = null;
+const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+function buildKeepLists() {
+  const links = [], others = [];
+  scene.traverse(o => {
+    if (!o.isMesh || !o.visible) return;
+    let shown = true; o.traverseAncestors(a => { if (!a.visible) shown = false; });
+    if (!shown) return;
+    (KEEP === 'all' && o.userData.link ? links : others).push(o);
+  });
+  keepLists = { others, mats: others.map(o => o.material) };
+}
+let lookOn = true;
+addEventListener('keydown', e => { if (e.code === 'KeyL' && lookRT) { lookOn = !lookOn; renderer.domElement.style.imageRendering = lookOn ? 'pixelated' : ''; } });
+function renderFrame() {
+  if (!lookRT || !lookOn) { renderer.render(scene, camera); return; }
+  renderer.setRenderTarget(lookRT); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  if (!KEEP) return;
+  if (KEEP === 'hover' && !hover) return;                 // nothing in focus: the whole room stays dithered
+  if (!keepLists) buildKeepLists();
+  const { others, mats } = keepLists;
+  for (const o of others) if (!(KEEP === 'hover' && o.userData.link === hover)) o.material = depthOnly; // the rest only blocks the view
+  const bg = scene.background; scene.background = null;  // a colour background would wipe the dithered room
+  renderer.autoClear = false; renderer.clearDepth();
+  renderer.render(scene, camera);                         // links draw normally, in full colour
+  renderer.autoClear = true; scene.background = bg;
+  others.forEach((o, i) => { o.material = mats[i]; });
 }
 
 // ---------- warm-up: avoid hitches the first time things come into view ----------
 async function warmUp() {
-  ui.enter.textContent = 'Preparing.';
+  setEnter('Preparing.');
   // upload every texture to the graphics card now, not on first sight
   const seen = new Set();
   scene.traverse(o => {
@@ -701,13 +845,14 @@ async function boot() {
       ? await loader.parseAsync(Uint8Array.from(atob(window.ROOM_DATA), c => c.charCodeAt(0)).buffer, '')
       : await loader.loadAsync(touchUI ? CFG.modelMobile : CFG.model, ev => {
           // GitHub sends the file compressed, so "total" can be smaller than what arrives: cap at 99%
-          ui.enter.textContent = ev.total
+          setEnter(ev.total
             ? `Loading ${Math.min(99, Math.round((ev.loaded / ev.total) * 100))}%.`
-            : `Loading ${(ev.loaded / 1048576).toFixed(1)} MB.`;
+            : `Loading ${(ev.loaded / 1048576).toFixed(1)} MB.`);
         });
     setupRoom(gltf.scene);
     applyQuality();
     renderer.setPixelRatio(ratio);
+    setupLook();
     await warmUp();
   } catch (e) {
     console.error(e);
@@ -715,7 +860,7 @@ async function boot() {
     return;
   }
   ui.enter.disabled = false;
-  ui.enter.textContent = 'Enter...';
+  setEnter('Enter...');
   debugPanel();
   const c = canvas();
   c.addEventListener('pointerdown', onDown);
@@ -723,6 +868,7 @@ async function boot() {
   c.addEventListener('pointerup', onUp);
   c.addEventListener('pointercancel', onUp);
   renderer.setAnimationLoop(loop);
+  requestAnimationFrame(() => requestAnimationFrame(() => $('loadingbg')?.classList.add('gone'))); // real room is on screen: fade the still away
 }
 boot();
 
