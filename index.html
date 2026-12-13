@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400&display=swap" rel="stylesheet">
 <style>
-:root{--bar:clamp(8px,2.3vw,32px);--gut:calc(var(--bar) + clamp(16px,2.8vw,40px));--bg:#111;--ink:#f2f2f2;--acid:#9c8cff;--hover:#7b68f0;--serif:"Archivo Black",Impact,sans-serif;--text:Archivo,system-ui,sans-serif;--dim:#8d8c84;color-scheme:dark}
+:root{--bar:clamp(8px,2.3vw,32px);--gut:calc(var(--bar) + clamp(16px,2.8vw,40px));--bg:#0f2219;--bgrgb:15,34,25;--ink:#bff5e4;--acid:#3fe6bf;--hover:#1fae88;--serif:"Archivo Black",Impact,sans-serif;--text:Archivo,system-ui,sans-serif;--dim:#4f9c84;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 var(--text)}
 canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
@@ -22,23 +22,23 @@ button{font:inherit;cursor:pointer}
 </style>
 <script>
 // LOOK: null = normal colours; for the 1-bit dither: { look: "dither", pal: 6, two: true, keep: "hover" }
-window.SITE_LOOK = { look: "dither", pal: 6, two: true, keep: "hover" };
+window.SITE_LOOK = { look: "dither", pal: 7, two: true, keep: "hover" };
 if (window.SITE_LOOK && window.SITE_LOOK.look === 'dither' || /[?&]look=dither/.test(location.search)) document.documentElement.classList.add('look-dither');
 </script>
 </head>
 <body>
 <style>
 /* a still of the start view, shown while the room loads; fades out once the real room is drawn */
-#loadingbg{position:fixed;inset:0;z-index:1;pointer-events:none;background:#111 url(loading-wide.jpg?v=1) center/cover no-repeat;transition:opacity .8s}
-.look-dither #loadingbg{background-image:url(loading-wide.png?v=2);image-rendering:pixelated}
-@media (orientation:portrait){#loadingbg{background-image:url(loading-tall.jpg?v=1)}.look-dither #loadingbg{background-image:url(loading-tall.png?v=1)}}
+#loadingbg{position:fixed;inset:0;z-index:1;pointer-events:none;background:var(--bg) url(loading-wide.jpg?v=1) center/cover no-repeat;transition:opacity .8s}
+.look-dither #loadingbg{background-image:url(loading-wide.png?v=3);image-rendering:pixelated}
+@media (orientation:portrait){#loadingbg{background-image:url(loading-tall.jpg?v=1)}.look-dither #loadingbg{background-image:url(loading-tall.png?v=3)}}
 #loadingbg.gone{opacity:0}
 </style>
 <div id="loadingbg"></div>
 
 <style>
 #menu{position:fixed;inset:0;z-index:10;overflow:auto;padding:3vw 4vw 170px calc(var(--gut) - var(--bar));border-left:var(--bar) solid var(--acid);font-family:var(--serif);text-transform:uppercase;transition:opacity .25s;
-  background:linear-gradient(90deg,rgba(17,17,17,.93) 0 42%,rgba(17,17,17,.55) 62%,rgba(17,17,17,.2) 85%)}
+  background:linear-gradient(90deg,rgba(var(--bgrgb),.93) 0 42%,rgba(var(--bgrgb),.55) 62%,rgba(var(--bgrgb),.2) 85%)}
 #menu.gone{opacity:0;pointer-events:none}
 #menu main{font-size:clamp(2.5rem,min(9vw,13vh),7rem);line-height:.85;letter-spacing:.01em}
 #menu h1{font-size:inherit;font-weight:400;line-height:inherit;color:var(--acid);margin:0 0 .1em}
@@ -53,7 +53,7 @@ if (window.SITE_LOOK && window.SITE_LOOK.look === 'dither' || /[?&]look=dither/.
 #showlinks:hover,#showlinks:focus-visible{color:var(--hover);outline:none}
 #menu main#plain{font-size:clamp(2.5rem,min(9vw,13vh),7rem)} /* links view has more lines: a bit smaller so it clears the player */
 @media (max-width:600px){
-  #menu{background:linear-gradient(180deg,rgba(17,17,17,.94) 0 55%,rgba(17,17,17,.6) 80%,rgba(17,17,17,.35))}
+  #menu{background:linear-gradient(180deg,rgba(var(--bgrgb),.94) 0 55%,rgba(var(--bgrgb),.6) 80%,rgba(var(--bgrgb),.35))}
   #menu main,#menu main#plain{font-size:19vw}
   #menu h1 br{display:none}
   #menu h1 .w,#menu nav a,#menu nav button{display:block;text-align:left}
@@ -86,14 +86,14 @@ if (window.SITE_LOOK && window.SITE_LOOK.look === 'dither' || /[?&]look=dither/.
 #cross.on{background:var(--acid);opacity:1;transform:scale(1.8)}
 #tip{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .12s;white-space:nowrap}
 #tip.on{opacity:1}
-#tip b{display:block;font-family:var(--serif);font-weight:400;text-transform:uppercase;font-size:clamp(20px,4vw,30px);line-height:1.1;color:var(--acid);text-shadow:0 2px 3px #000,0 0 14px rgba(0,0,0,.85)}
-#tip small{display:inline-block;margin-top:6px;padding:4px 8px 3px;background:#111;font:12px/1.3 var(--serif);text-transform:uppercase;letter-spacing:.05em;color:var(--ink);text-shadow:none}
+#tip b{display:block;font-family:var(--serif);font-weight:400;text-transform:uppercase;font-size:clamp(20px,4vw,30px);line-height:1.1;color:var(--acid);text-shadow:0 2px 3px rgb(var(--bgrgb)),0 0 14px rgba(var(--bgrgb),.85)}
+#tip small{display:inline-block;margin-top:6px;padding:4px 8px 3px;background:var(--bg);font:12px/1.3 var(--serif);text-transform:uppercase;letter-spacing:.05em;color:var(--ink);text-shadow:none}
 #stick{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;border:2px solid rgba(200,200,200,.22);display:none;z-index:6;pointer-events:none}
 #stick i{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:rgba(200,200,200,.35)}
 /* the walking stick still works on phones (left side of the screen), it just isn't drawn */
 body.touch.playing #stick{display:none}
 body.touch #cross{display:none}
-#pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;font:12px/1 var(--serif);text-transform:uppercase;letter-spacing:.05em;color:var(--ink);background:rgba(17,17,17,.75);border:0;border-left:5px solid var(--acid);padding:10px 14px 12px;min-height:44px}
+#pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:none;font:12px/1 var(--serif);text-transform:uppercase;letter-spacing:.05em;color:var(--ink);background:rgba(var(--bgrgb),.75);border:0;border-left:5px solid var(--acid);padding:10px 14px 12px;min-height:44px}
 #pause:active{color:var(--hover)}
 body.touch.playing #pause{display:flex;align-items:flex-end;justify-content:flex-start;width:84px;padding:0 10px 11px;line-height:normal} /* text sits bottom-left, like ANOTHER TRACK. */
 #go{position:fixed;left:-9999px}
@@ -104,7 +104,7 @@ body.touch.playing #pause{display:flex;align-items:flex-end;justify-content:flex
 <a id="go" href="#" target="_blank" rel="noopener">link</a>
 
 <style>
-#player{position:fixed;left:max(var(--gut),env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:20;width:min(420px,calc(100vw - 32px));background:rgba(17,17,17,.82);padding:8px 10px 6px}
+#player{position:fixed;left:max(var(--gut),env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:20;width:min(420px,calc(100vw - 32px));background:rgba(var(--bgrgb),.82);padding:8px 10px 6px}
 #foot{font-family:var(--serif);text-transform:uppercase;font-size:12px;letter-spacing:.05em;color:var(--ink);padding:10px 0 2px}
 body.playing #foot{display:none}
 body:not(.playing) #player{background:none;padding:0}
@@ -144,7 +144,7 @@ body.touch.playing #player{--m:12px;bottom:auto;top:max(var(--m),env(safe-area-i
     for (const [id, count] of ALBUMS) {
       if (pick < count) {
         frame.src = 'https://bandcamp.com/EmbeddedPlayer/album=' + id +
-          '/size=small/bgcol=111111/linkcol=' + getComputedStyle(document.documentElement).getPropertyValue('--acid').trim().slice(1) + '/t=' + (pick + 1) + '/transparent=true/';
+          '/size=small/bgcol=' + getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().slice(1) + '/linkcol=' + getComputedStyle(document.documentElement).getPropertyValue('--acid').trim().slice(1) + '/t=' + (pick + 1) + '/transparent=true/';
         return;
       }
       pick -= count;
@@ -166,6 +166,6 @@ body.touch.playing #player{--m:12px;bottom:auto;top:max(var(--m),env(safe-area-i
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
 } }
 </script>
-<script type="module" src="main.js?v=2026-12-13-20"></script>
+<script type="module" src="main.js?v=2026-12-13-22"></script>
 </body>
 </html>

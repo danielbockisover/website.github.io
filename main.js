@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-13-20';
+const VERSION = '2026-12-13-22';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -226,10 +226,11 @@ function setupRoom(root) {
     } catch (e) { return false; }
   }
   // link objects (inner link_ wins over an outer one)
+  const shared = new Map(); // objects listed together ("also") share one link and glow together
   for (const { node, id, data } of linkRoots) {
     const fromJson = data || links[id] || {};
     const ud = node.userData;
-    const info = {
+    const info = (data && shared.get(data)) || {
       id,
       url: fromJson.url || ud.url || '',
       label: 'label' in fromJson ? fromJson.label : ud.label || id, // "label": "" = glow only, no text
@@ -252,7 +253,8 @@ function setupRoom(root) {
         info.mats.push(m);
       }
     });
-    linkList.push(info);
+    if (!data || !shared.has(data)) linkList.push(info);
+    if (data) shared.set(data, info);
   }
   for (const [k, v] of Object.entries(objectLinks)) if (!v.found) console.warn(`[room] links.json names "${k}", but the model has no object with that name`);
   buildPlainList();
@@ -663,6 +665,8 @@ const PALETTES = [
   ['#111111', '#ff4fa3', '#f2f2f2'],   // 4 hot pink
   ['#111111', '#7a7a7a', '#f2f2f2'],   // 5 black, grey, white
   ['#111111', '#111111', '#f2f2f2'],   // 6 pure black & white (1-bit, uses two=1)
+  ['#0f2219', '#0f2219', '#2fd3a6'],   // 7 teal CRT phosphor (1-bit, uses two=1)
+  ['#0f2219', '#137a5c', '#3fe6bf'],   // 8 teal CRT, 3 tones
 ];
 let lookRT = null, postScene, postCam, postMat;
 // size of one retro pixel in screen points: phones get finer pixels (a portrait screen is narrow)
@@ -834,7 +838,10 @@ async function boot() {
     const j = await r.json();
     links = j.links || {};
     if (j.title) document.title = j.title;
-    for (const [name, v] of Object.entries(j.objects || {})) objectLinks[THREE.PropertyBinding.sanitizeNodeName(name)] = { ...v };
+    for (const [name, v] of Object.entries(j.objects || {})) {
+      const d = objectLinks[THREE.PropertyBinding.sanitizeNodeName(name)] = { ...v };
+      for (const extra of [].concat(v.also || [])) objectLinks[THREE.PropertyBinding.sanitizeNodeName(extra)] = d; // more objects that are part of the same link
+    }
   } catch (e) { console.warn('[room] could not read links.json', e); }
   buildPlainList();
   if (!renderer) return;
