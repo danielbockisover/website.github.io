@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-13-23';
+const VERSION = '2026-12-17-1';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -667,6 +667,9 @@ const PALETTES = [
   ['#111111', '#111111', '#f2f2f2'],   // 6 pure black & white (1-bit, uses two=1)
   ['#0f2219', '#0f2219', '#2fd3a6'],   // 7 teal CRT phosphor (1-bit, uses two=1)
   ['#0f2219', '#137a5c', '#3fe6bf'],   // 8 teal CRT, 3 tones
+  ['#0f2219', '#17503e', '#228f6e', '#2fd3a6'],   // 9 teal CRT, 4 tones (same brightest teal as 7)
+  ['#0f2219', '#1b6b52', '#2fd3a6', '#c4f7e6'],   // 10 teal CRT, 4 tones with a pale mint highlight
+  ['#10162a', '#1f6f6a', '#2fd3a6', '#f2e3b8'],   // 11 night blue, teal, mint, warm cream
 ];
 let lookRT = null, postScene, postCam, postMat;
 // size of one retro pixel in screen points: phones get finer pixels (a portrait screen is narrow)
@@ -682,12 +685,12 @@ function setupLook() {
   const pal = (PALETTES[+LP.get('pal') || 0]).map(c => new THREE.Color(c).convertLinearToSRGB());
   postMat = new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: lookRT.texture }, res: { value: new THREE.Vector2(w, h) },
-      p0: { value: pal[0] }, p1: { value: pal[1] }, p2: { value: pal[2] },
+      pc: { value: [0, 1, 2, 3].map(i => pal[Math.min(i, pal.length - 1)]) }, n: { value: pal.length },
       contrast: { value: +LP.get('c') || 1.25 }, two: { value: LP.has('two') ? 1 : 0 } },
     defines: { MODE: LOOK === 'ps1' ? 0 : 1 },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform vec2 res; uniform vec3 p0, p1, p2; uniform float contrast; uniform int two;
+      uniform sampler2D tDiffuse; uniform vec2 res; uniform vec3 pc[4]; uniform int n; uniform float contrast; uniform int two;
       varying vec2 vUv;
       float bayer4(vec2 p){ ivec2 i = ivec2(mod(p, 4.)); int k = i.x + i.y * 4;
         float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[k] + .5) / 16.; }
@@ -707,12 +710,12 @@ function setupLook() {
         float l = dot(col, vec3(.299, .587, .114));
         l = clamp((l - .5) * contrast + .5, 0., 1.);
         vec3 o;
-        if (two == 1) { o = l > b ? p2 : p0; }    // 1-bit: black or white
+        if (two == 1) { o = l > b ? pc[n - 1] : pc[0]; }    // 1-bit: darkest or brightest
         else {
-          float v = l * 2.;               // 3 colours = 2 steps
+          float v = l * float(n - 1);     // n colours = n-1 steps, dithered in between
           float base = floor(v);
-          float lvl = base + step(b, v - base);
-          o = lvl < .5 ? p0 : lvl < 1.5 ? p1 : p2;
+          int lvl = int(min(base + step(b, v - base), float(n - 1)));
+          o = lvl == 0 ? pc[0] : lvl == 1 ? pc[1] : lvl == 2 ? pc[2] : pc[3];
         }
         gl_FragColor = vec4(o, 1.);
       #endif

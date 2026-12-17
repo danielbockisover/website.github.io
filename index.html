@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400&display=swap" rel="stylesheet">
 <style>
-:root{--bar:clamp(8px,2.3vw,32px);--gut:calc(var(--bar) + clamp(16px,2.8vw,40px));--bg:#0f2219;--bgrgb:15,34,25;--ink:#bff5e4;--acid:#3fe6bf;--hover:#1fae88;--serif:"Archivo Black",Impact,sans-serif;--text:Archivo,system-ui,sans-serif;--dim:#4f9c84;color-scheme:dark}
+:root{--bar:clamp(8px,2.3vw,32px);--gut:calc(var(--bar) + clamp(16px,2.8vw,40px));--bg:#10162a;--bgrgb:16,22,42;--ink:#bff5e4;--acid:#3fe6bf;--hover:#1fae88;--serif:"Archivo Black",Impact,sans-serif;--text:Archivo,system-ui,sans-serif;--dim:#4f9c84;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 var(--text)}
 canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
@@ -22,7 +22,7 @@ button{font:inherit;cursor:pointer}
 </style>
 <script>
 // LOOK: null = normal colours; for the 1-bit dither: { look: "dither", pal: 6, two: true, keep: "hover" }
-window.SITE_LOOK = { look: "dither", pal: 7, two: true, keep: "hover" };
+window.SITE_LOOK = { look: "dither", pal: 11, keep: "hover" };
 if (window.SITE_LOOK && window.SITE_LOOK.look === 'dither' || /[?&]look=dither/.test(location.search)) document.documentElement.classList.add('look-dither');
 </script>
 </head>
@@ -30,8 +30,8 @@ if (window.SITE_LOOK && window.SITE_LOOK.look === 'dither' || /[?&]look=dither/.
 <style>
 /* a still of the start view, shown while the room loads; fades out once the real room is drawn */
 #loadingbg{position:fixed;inset:0;z-index:1;pointer-events:none;background:var(--bg) url(loading-wide.jpg?v=1) center/cover no-repeat;transition:opacity .8s}
-.look-dither #loadingbg{background-image:url(loading-wide.png?v=3);image-rendering:pixelated}
-@media (orientation:portrait){#loadingbg{background-image:url(loading-tall.jpg?v=1)}.look-dither #loadingbg{background-image:url(loading-tall.png?v=3)}}
+.look-dither #loadingbg{background-image:url(loading-wide.png?v=4);image-rendering:pixelated}
+@media (orientation:portrait){#loadingbg{background-image:url(loading-tall.jpg?v=1)}.look-dither #loadingbg{background-image:url(loading-tall.png?v=4)}}
 #loadingbg.gone{opacity:0}
 </style>
 <div id="loadingbg"></div>
@@ -166,6 +166,6 @@ body.touch.playing #player{--m:12px;bottom:auto;top:max(var(--m),env(safe-area-i
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
 } }
 </script>
-<script type="module" src="main.js?v=2026-12-13-23"></script>
+<script type="module" src="main.js?v=2026-12-17-1"></script>
 </body>
 </html>
