@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-17-1';
+const VERSION = '2026-12-19-1';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -687,7 +687,7 @@ function setupLook() {
     uniforms: { tDiffuse: { value: lookRT.texture }, res: { value: new THREE.Vector2(w, h) },
       pc: { value: [0, 1, 2, 3].map(i => pal[Math.min(i, pal.length - 1)]) }, n: { value: pal.length },
       contrast: { value: +LP.get('c') || 1.25 }, two: { value: LP.has('two') ? 1 : 0 } },
-    defines: { MODE: LOOK === 'ps1' ? 0 : 1 },
+    defines: { MODE: LOOK === 'ps1' ? 0 : LOOK === 'pixel' ? 2 : 1 },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
       uniform sampler2D tDiffuse; uniform vec2 res; uniform vec3 pc[4]; uniform int n; uniform float contrast; uniform int two;
@@ -702,7 +702,10 @@ function setupLook() {
         vec3 col = gl_FragColor.rgb;
         vec2 px = floor(vUv * res);
         float b = bayer4(px);
-      #if MODE == 0
+      #if MODE == 2
+        // pixel: the low-res picture in full colour, no dither
+        gl_FragColor = vec4(col, 1.);
+      #elif MODE == 0
         // PS1: 15-bit colour (32 levels per channel) with the console's ordered dither
         col = floor(col * 31. + b) / 31.;
         gl_FragColor = vec4(col, 1.);
