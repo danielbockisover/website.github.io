@@ -125,6 +125,9 @@ body.playing #foot{display:none}
 body:not(.playing) #player{background:none;padding:0}
 /* while walking (computers): the player box sits the same 16pt from the left edge as from the bottom */
 body.playing:not(.touch) #player{left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom))}
+/* landing and links view: player, "another track." and footer line up with the title and links (same left inset as #menu) */
+body:not(.playing) #player{left:max(3vw,env(safe-area-inset-left))}
+@media (max-width:600px){body:not(.playing) #player{left:max(5vw,env(safe-area-inset-left))}}
 #player iframe{border:0;width:100%;height:42px;display:block}
 #shuffle{font-family:var(--serif);text-transform:lowercase;font-size:13px;letter-spacing:.01em;background:none;border:0;padding:6px 0 2px;min-height:28px;color:#a8a59a;cursor:pointer}
 #shuffle:hover,#shuffle:focus-visible{color:var(--hover)}
@@ -181,6 +184,6 @@ body.touch.playing #player{--m:12px;bottom:auto;top:max(var(--m),env(safe-area-i
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
 } }
 </script>
-<script type="module" src="main.js?v=2026-12-19-3"></script>
+<script type="module" src="main.js?v=2026-12-19-4"></script>
 </body>
 </html>
