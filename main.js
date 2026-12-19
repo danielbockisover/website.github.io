@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-19-5';
+const VERSION = '2026-12-19-6';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -89,7 +89,11 @@ ui.showlinks.addEventListener('click', () => showLinks(true));
 ui.back.addEventListener('click', () => showLinks(false));
 
 function fail(msg) {
-  ui.keys.textContent = msg;
+  // shown in the links view (the start view, where the controls hint lives, is hidden then)
+  const p = document.createElement('p');
+  p.className = 'keys';
+  p.textContent = msg;
+  ui.plain.querySelector('nav').after(p);
   ui.back.hidden = true;
   showLinks(true);
 }
@@ -140,7 +144,7 @@ const walls = [];     // meshes you bump into
 const ground = [];    // meshes you can stand on
 const pickables = []; // visible meshes (so walls hide links behind them)
 const linkList = [];
-const glowColor = () => new THREE.Color(CFG.accent === 'lift' ? 0xffffff : CFG.accent);
+const GLOW = new THREE.Color(CFG.accent === 'lift' ? 0xffffff : CFG.accent);
 
 function buildPlainList() {
   if (!ui.plainlist) return; // the links view is now fixed text in index.html
@@ -237,7 +241,7 @@ function setupRoom(root) {
       sub: fromJson.sub || ud.sub || '',
       mats: [],
     };
-    if (!info.url) console.warn(`[room] ${node.name} has no URL in links.json`);
+    if (!info.url && info.label !== '') console.warn(`[room] ${node.name} has no URL in links.json`); // label "" = glow only, on purpose
     if (data) data.found = true;
     node.traverse(c => {
       if (!c.isMesh || c.userData.isCollision) return;
@@ -400,9 +404,11 @@ function update(dt) {
   R.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
   M.set(0, 0, 0).addScaledVector(F, f * speed * dt).addScaledVector(R, s * speed * dt);
 
-  const steps = Math.max(1, Math.ceil(M.length() / (CFG.radius * 0.5)));
-  M.divideScalar(steps);
-  for (let i = 0; i < steps; i++) { player.pos.add(M); pushOutOfWalls(player.pos); }
+  if (f || s) { // standing still: nothing to push out of
+    const steps = Math.max(1, Math.ceil(M.length() / (CFG.radius * 0.5)));
+    M.divideScalar(steps);
+    for (let i = 0; i < steps; i++) { player.pos.add(M); pushOutOfWalls(player.pos); }
+  }
 
   const g = groundAt(player.pos, CFG.stepHeight);
   if (g !== null) {
@@ -451,7 +457,7 @@ const toNDC = e => [(e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight)
 function glow(info, amt) {
   for (const m of info.mats) {
     m.emissive.copy(m.userData.e0);
-    if (amt > 0) { m.emissive.lerp(glowColor(), amt); m.emissiveIntensity = Math.max(1, m.userData.i0); }
+    if (amt > 0) { m.emissive.lerp(GLOW, amt); m.emissiveIntensity = Math.max(1, m.userData.i0); }
     else m.emissiveIntensity = m.userData.i0;
   }
 }
@@ -506,6 +512,7 @@ function pause() {
   keys.clear();
   stick.x = stick.y = 0; stick.id = null;
   setHover(null); armed = null;
+  redraw = true; // draw the room once more without the hover glow
   setEnter('Continue.');
   showLinks(false);
   ui.menu.classList.remove('gone');
@@ -533,6 +540,9 @@ ui.menu.addEventListener('click', e => {
 });
 ui.pause.addEventListener('click', pause);
 
+document.addEventListener('pointerlockerror', () => {
+  if (playing && lookMode === 'lock') { lookMode = 'drag'; canvas().focus(); }
+});
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === canvas()) lookMode = 'lock';
   else if (playing && lookMode === 'lock') pause();
@@ -564,6 +574,9 @@ function onDown(e) {
     ui.stick.style.top = (e.clientY - 48) + 'px';
     ui.stick.style.bottom = 'auto';
     return;
+  }
+  if (lookMode === 'drag' && e.pointerType === 'mouse' && window.top === window) {
+    try { canvas().requestPointerLock()?.catch?.(() => {}); } catch (err) { /* stays on drag-look */ }
   }
   if (drag) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() };
@@ -653,18 +666,19 @@ function adaptResolution(raw) {
   } else badChecks = 0;
 }
 
+let redraw = true; // only used while the menu is up
+addEventListener('resize', () => { redraw = true; });
 function loop() {
   timer.update();
   const raw = timer.getDelta();
+  if (!playing) { if (redraw) { redraw = false; renderFrame(); } return; }
   const dt = Math.min(raw, 0.05);
-  if (playing) adaptResolution(raw);
-  if (playing) {
-    update(dt);
-    if (lookMode === 'lock') setHover(pickAt(0, 0));
-    else if (lookMode === 'touch') armed ? setHover(armed, 'tap') : setHover(pickAt(0, 0), 'center'); // invisible crosshair
-    else if (lookMode === 'drag' && mouseNDC && !drag) setHover(pickAt(...mouseNDC));
-    if (hover) glow(hover, 0.45 + 0.15 * Math.sin(timer.getElapsed() * 6));
-  }
+  adaptResolution(raw);
+  update(dt);
+  if (lookMode === 'lock') setHover(pickAt(0, 0));
+  else if (lookMode === 'touch') armed ? setHover(armed, 'tap') : setHover(pickAt(0, 0), 'center'); // invisible crosshair
+  else if (lookMode === 'drag' && mouseNDC && !drag) setHover(pickAt(...mouseNDC));
+  if (hover) glow(hover, 0.45 + 0.15 * Math.sin(timer.getElapsed() * 6));
   renderFrame();
 }
 
@@ -780,7 +794,7 @@ function buildKeepLists() {
   keepLists = { others, mats: others.map(o => o.material) };
 }
 let lookOn = true;
-addEventListener('keydown', e => { if (e.code === 'KeyL' && lookRT) { lookOn = !lookOn; renderer.domElement.style.imageRendering = lookOn ? 'pixelated' : ''; } });
+addEventListener('keydown', e => { if (e.code === 'KeyL' && lookRT) { lookOn = !lookOn; redraw = true; renderer.domElement.style.imageRendering = lookOn ? 'pixelated' : ''; } });
 function renderFrame() {
   if (!lookRT || !lookOn) { renderer.render(scene, camera); return; }
   renderer.setRenderTarget(lookRT); renderer.render(scene, camera);
@@ -833,7 +847,7 @@ function debugPanel() {
   const lights = []; scene.traverse(o => { if (o.isLight) lights.push(o); });
   const base = new Map(lights.map(l => [l, l.intensity]));
   let plain = null;
-  const B = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'font:13px sans-serif;padding:8px 10px'; b.onclick = () => { fn(); render(); }; btns.append(b); };
+  const B = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'font:13px sans-serif;padding:8px 10px'; b.onclick = () => { fn(); redraw = true; render(); }; btns.append(b); };
   B('lamps x4', () => lights.forEach(l => { if (l.isPointLight) l.intensity *= 4; }));
   B('ambient x4', () => lights.forEach(l => { if (l.isHemisphereLight) l.intensity *= 4; }));
   B('lights reset', () => lights.forEach(l => { l.intensity = base.get(l); }));
