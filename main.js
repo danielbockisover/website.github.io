@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-19-1';
+const VERSION = '2026-12-19-3';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -506,12 +506,23 @@ function pause() {
   keys.clear();
   stick.x = stick.y = 0; stick.id = null;
   setHover(null); armed = null;
-  setEnter('Continue...');
+  setEnter('Continue.');
   showLinks(false);
   ui.menu.classList.remove('gone');
   ui.hud.hidden = true;
-  ui.enter.focus();
+  // keep the focus there (Enter resumes), but don't paint it as highlighted until the person tabs
+  ui.enter.classList.add('quiet');
+  ui.enter.focus({ focusVisible: false });
 }
+// (the pointer comes back where it was, on the button, and phones keep a tap's hover: so also wait for a real mouse move)
+addEventListener('keydown', e => { if (e.key === 'Tab') ui.enter.classList.remove('quiet'); });
+let quietAt = null;
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement || !ui.enter.classList.contains('quiet')) { quietAt = null; return; }
+  if (quietAt && (e.clientX !== quietAt[0] || e.clientY !== quietAt[1])) ui.enter.classList.remove('quiet');
+  quietAt = [e.clientX, e.clientY];
+});
+ui.enter.addEventListener('blur', () => ui.enter.classList.remove('quiet'));
 
 ui.enter.addEventListener('click', start);
 ui.pause.addEventListener('click', pause);
@@ -874,7 +885,7 @@ async function boot() {
     return;
   }
   ui.enter.disabled = false;
-  setEnter('Enter...');
+  setEnter('Enter.');
   debugPanel();
   const c = canvas();
   c.addEventListener('pointerdown', onDown);
