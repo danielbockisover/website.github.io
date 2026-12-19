@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-19-4';
+const VERSION = '2026-12-19-5';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -525,6 +525,12 @@ addEventListener('mousemove', e => {
 ui.enter.addEventListener('blur', () => ui.enter.classList.remove('quiet'));
 
 ui.enter.addEventListener('click', start);
+// a click anywhere on the landing (not on a link or button, not in the links view) enters too, once the room is loaded
+ui.menu.addEventListener('click', e => {
+  if (playing || ui.enter.disabled || ui.start.hidden) return;
+  if (e.target.closest('a, button, #plain')) return;
+  start();
+});
 ui.pause.addEventListener('click', pause);
 
 document.addEventListener('pointerlockchange', () => {
@@ -886,6 +892,7 @@ async function boot() {
   }
   ui.enter.disabled = false;
   setEnter('Enter.');
+  ui.menu.classList.add('ready');
   debugPanel();
   const c = canvas();
   c.addEventListener('pointerdown', onDown);
