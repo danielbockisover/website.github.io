@@ -7,8 +7,9 @@ A walkable 3D room. Objects in the room open links. Built with Three.js, no buil
 - `index.html`: the page (loading screen, menu, controls).
 - `main.js`: the room code (walking, collisions, clicking objects).
 - `links.json`: the site title, plus the label and URL for each link object.
-- `room.glb`: the room, exported from Blender (textures up to 1024 px, posters/records/screens up to 2048).
-- `room-mobile.glb`: the same room for phones and tablets, with smaller textures (512 px, posters 1024). iPhones run out of graphics memory with the big textures and show the room almost black.
+- `room.glb`: the room, exported from Blender (posters/records/screens up to 1024 px, other textures 512, normal/roughness maps 256).
+- `room-mobile.glb`: the same room for phones and tablets, with half those sizes. iPhones run out of graphics memory with big textures and show the room almost black.
+- `tools/`: the script that makes both files from one export (see below).
 
 ## Updating the room from Blender
 
@@ -22,21 +23,26 @@ A walkable 3D room. Objects in the room open links. Built with Three.js, no buil
 2. Objects whose names end in **`-col`** (Godot's rule) are solid: you bump into them and they stay visible. `-colonly` makes an object solid but hidden.
 3. The Empty named **`spawn`** (in the `Web` collection) is where visitors start. They look along its **green Y arrow**.
 4. The lights `Lamp01_Light` … `Lamp03_Light` export with the model. If the room looks too dark or too bright on the web, change `lightScale` at the top of `main.js`.
-5. File → Export → glTF 2.0: format **glTF Binary (.glb)**, Include → **Punctual Lights** on, Data → Mesh → **Apply Modifiers** on, Material → Images → **WebP**. Then shrink it (below) and save it here as `room.glb`.
+5. File → Export → glTF 2.0: format **glTF Binary (.glb)**, Include → **Punctual Lights** on, Data → Mesh → **Apply Modifiers** on, Material → Images → **WebP**. Then make the two web files from it (below).
 
 The room is modelled at about 3 Blender units per metre. `unit: 3` in `main.js` scales walking speed, eye height and so on to match.
 
-## Making the model smaller (recommended once the room is detailed)
+## Making room.glb and room-mobile.glb (after every export)
 
-Compress the model with meshopt and turn the textures into WebP. The site already reads meshopt-compressed files. Don't use Draco compression. Needs Node.js:
+Needs Node.js. In this folder, with the Blender export saved as `export.glb`:
 
 ```
-npx @gltf-transform/cli optimize room.glb room.glb --compress meshopt --texture-compress webp --texture-size 2048
+npx @gltf-transform/cli optimize export.glb room-full.glb --compress meshopt --texture-compress webp --texture-size 2048
+cd tools
+npm install
+node shrink-textures.mjs ../room-full.glb
 ```
 
-GitHub refuses files over 100 MB, and the room should load fast, so aim for a few MB.
+`npm install` is only needed the first time. The script writes `room.glb` and `room-mobile.glb` with the texture sizes listed above: the room is drawn at about half the screen's resolution, so bigger textures only cost download time and graphics memory. Posters, records and screens are recognised from `links.json` and keep the most detail. The limits are at the top of `tools/shrink-textures.mjs`. Don't commit `export.glb` or `room-full.glb`, and don't use Draco compression.
 
 ## Settings
+
+The pixel look is set in `index.html` (`window.SITE_LOOK`). Each room pixel is a whole number of screen pixels, as close to 1.5 points as the screen allows, so the grid is always even. On slow devices the pixels get bigger by themselves, and then shadows switch off. Add `?debug=1` to the address to see the current pixel size and quality.
 
 The top of `main.js` has a `CFG` block with eye height, walk speed, run speed, step height, click distance, field of view, exposure and the hover glow colour.
 

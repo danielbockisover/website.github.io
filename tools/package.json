@@ -1,0 +1,12 @@
+{
+  "name": "room-tools",
+  "private": true,
+  "type": "module",
+  "description": "Makes room.glb and room-mobile.glb with the right texture sizes. Run: npm install (once), then node shrink-textures.mjs ../room-full.glb",
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6"
+  }
+}

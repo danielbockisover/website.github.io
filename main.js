@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 
 // bump this on every update so browsers fetch fresh files instead of old cached copies
-const VERSION = '2026-12-19-6';
+const VERSION = '2026-12-19-7';
 
 // ---------- settings you might want to tweak ----------
 const CFG = {
@@ -43,6 +43,11 @@ const CFG = {
   glow: /^Lamp\d/i,    // objects named like this light up in lampColor (the lamp fittings)
   accent: 'lift',      // hover glow: 'lift' = brighter in its own colours, or a colour like 0xffc23d
 };
+// retro look settings (window.SITE_LOOK in index.html, or ?look=… in the address)
+const LOOKCFG = Object.assign({}, window.SITE_LOOK || {}, Object.fromEntries(new URLSearchParams(location.search)));
+const LP = { get: k => (k in LOOKCFG ? String(LOOKCFG[k]) : null), has: k => k in LOOKCFG };
+const LOOK = LP.get('look');
+
 for (const k of ['eyeHeight', 'radius', 'walkSpeed', 'runSpeed', 'stepHeight', 'reach']) CFG[k] *= CFG.unit;
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
@@ -112,7 +117,7 @@ const camera = new THREE.PerspectiveCamera(CFG.fov, innerWidth / innerHeight, 0.
 camera.rotation.order = 'YXZ';
 
 if (renderer) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, touchUI ? 1.5 : 2)); // phones: fewer pixels, smoother (adjusted live in the loop)
+  renderer.setPixelRatio(LOOK ? Math.min(devicePixelRatio, 3) : Math.min(devicePixelRatio, touchUI ? 1.5 : 2)); // without a look: phones get fewer pixels (adjusted live in the loop)
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NeutralToneMapping; // keeps colours saturated, like Godot
   renderer.toneMappingExposure = CFG.exposure;
@@ -386,6 +391,36 @@ function pushOutOfWalls(p) {
   }
 }
 
+// Is there something solid inside the body at p, between step height and head height?
+// Looks straight down from head height at the centre and around the edge, so thin flat things
+// like a desk top (whose front edge is only a few cm tall) still block.
+const RING = [new THREE.Vector3()].concat(Array.from({ length: 8 }, (_, i) => {
+  const a = (i / 8) * Math.PI * 2;
+  return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+}));
+function bodyBlocked(p) {
+  const top = CFG.eyeHeight - 0.05 * CFG.unit;
+  ray.far = top - CFG.stepHeight;
+  for (const d of RING) {
+    O.set(p.x + d.x * CFG.radius * 0.9, p.y + top, p.z + d.z * CFG.radius * 0.9);
+    ray.set(O, DOWN);
+    if (ray.intersectObjects(walls, false).length) return true;
+  }
+  return false;
+}
+const P0 = new THREE.Vector3(), P1 = new THREE.Vector3();
+function moveStep(p, m) {
+  P0.copy(p);
+  const wasFree = !bodyBlocked(P0); // already stuck (e.g. a spawn under something): never trap the visitor
+  p.add(m); pushOutOfWalls(p);
+  if (!wasFree || !bodyBlocked(p)) return;
+  // blocked: slide along the edge, one direction at a time, else stay put
+  P1.copy(p);
+  p.set(P1.x, P0.y, P0.z); if (!bodyBlocked(p)) return;
+  p.set(P0.x, P0.y, P1.z); if (!bodyBlocked(p)) return;
+  p.copy(P0);
+}
+
 const keys = new Set();
 const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 };
 const F = new THREE.Vector3(), R = new THREE.Vector3(), M = new THREE.Vector3();
@@ -407,7 +442,7 @@ function update(dt) {
   if (f || s) { // standing still: nothing to push out of
     const steps = Math.max(1, Math.ceil(M.length() / (CFG.radius * 0.5)));
     M.divideScalar(steps);
-    for (let i = 0; i < steps; i++) { player.pos.add(M); pushOutOfWalls(player.pos); }
+    for (let i = 0; i < steps; i++) moveStep(player.pos, M);
   }
 
   const g = groundAt(player.pos, CFG.stepHeight);
@@ -648,7 +683,8 @@ function applyQuality() {
 }
 
 // keep the frame rate up: drop the resolution quickly when a device struggles, raise it slowly when there's room
-const maxRatio = Math.min(devicePixelRatio, touchUI ? 1.5 : weakGPU ? 1 : 2); // built-in graphics never render above 1x
+// (with a retro look the canvas stays at the screen's resolution and the room's pixels get bigger instead: see lookStep)
+const maxRatio = LOOK ? Math.min(devicePixelRatio, 3) : Math.min(devicePixelRatio, touchUI ? 1.5 : weakGPU ? 1 : 2); // built-in graphics never render above 1x
 const minRatio = 0.4;  // lowest: 40% of normal resolution, a bit soft but smooth
 let ratio = maxRatio, fpsFrames = 0, fpsTime = 0, goodChecks = 0, badChecks = 0;
 function adaptResolution(raw) {
@@ -656,13 +692,25 @@ function adaptResolution(raw) {
   if (fpsTime < 0.5) return;            // check twice a second
   const fps = fpsFrames / fpsTime;
   fpsFrames = 0; fpsTime = 0;
-  let next = ratio;
-  if (fps < 50) { next = Math.max(minRatio, ratio * (fps < 30 ? 0.6 : 0.8)); goodChecks = 0; } // big drop when it's really bad
-  else if (fps > 58 && ++goodChecks >= 4) { next = Math.min(maxRatio, ratio * 1.15); goodChecks = 0; } // 2 s of smooth before going back up
-  if (Math.abs(next - ratio) > 0.01) { ratio = next; renderer.setPixelRatio(ratio); }
-  // already at low resolution and still slow for ~2 s: drop a quality level (one short hitch while it switches)
-  if (fps < 40 && ratio <= 0.6 && quality > 0) {
-    if (++badChecks >= 4) { quality--; badChecks = 0; applyQuality(); ratio = Math.min(maxRatio, 0.8); renderer.setPixelRatio(ratio); }
+  let atLowest;
+  if (lookRT) {
+    // retro look: bigger room pixels (whole screen pixels, so the grid stays even)
+    if (fps < 50) { lookStep(fps < 30 ? 2 : 1); goodChecks = 0; }
+    else if (fps > 58 && ++goodChecks >= 4) { lookStep(-1); goodChecks = 0; }
+    atLowest = lookK >= lookKMax;
+  } else {
+    let next = ratio;
+    if (fps < 50) { next = Math.max(minRatio, ratio * (fps < 30 ? 0.6 : 0.8)); goodChecks = 0; } // big drop when it's really bad
+    else if (fps > 58 && ++goodChecks >= 4) { next = Math.min(maxRatio, ratio * 1.15); goodChecks = 0; } // 2 s of smooth before going back up
+    if (Math.abs(next - ratio) > 0.01) { ratio = next; renderer.setPixelRatio(ratio); }
+    atLowest = ratio <= 0.6;
+  }
+  // already at the lowest resolution and still slow for ~2 s: drop a quality level (one short hitch while it switches)
+  if (fps < 40 && atLowest && quality > 0) {
+    if (++badChecks >= 4) {
+      quality--; badChecks = 0; applyQuality();
+      if (lookRT) lookStep(-1); else { ratio = Math.min(maxRatio, 0.8); renderer.setPixelRatio(ratio); }
+    }
   } else badChecks = 0;
 }
 
@@ -685,9 +733,6 @@ function loop() {
 // ---------- LOOKS: optional retro rendering ----------
 // Turned on by window.SITE_LOOK in index.html, or for testing with ?look=dither&pal=6&two&keep=hover (or ?look=ps1).
 // Press L to switch it off and on.
-const LOOKCFG = Object.assign({}, window.SITE_LOOK || {}, Object.fromEntries(new URLSearchParams(location.search)));
-const LP = { get: k => (k in LOOKCFG ? String(LOOKCFG[k]) : null), has: k => k in LOOKCFG };
-const LOOK = LP.get('look');
 const PALETTES = [
   ['#111111', '#7b68f0', '#ffc23d'],   // 0 night: black, violet, lamp yellow
   ['#0e0b1a', '#6a55e0', '#ece6ff'],   // 1 violet mono
@@ -703,35 +748,56 @@ const PALETTES = [
   ['#10162a', '#1f6f6a', '#2fd3a6', '#f2e3b8'],   // 11 night blue, teal, mint, warm cream
 ];
 let lookRT = null, postScene, postCam, postMat;
-// size of one retro pixel in screen points: phones get finer pixels (a portrait screen is narrow)
-function lookSize() {
-  const px = +LP.get('px') || (LOOK === 'ps1' ? 3 : 1.5);
-  return [Math.round(innerWidth / px), Math.round(innerHeight / px)];
+// One room pixel = a whole number of real screen pixels (lookK), as close to the wanted size in points as possible.
+// So every pixel is exactly the same size: no 2-3-2-3 pattern, no shimmer when turning.
+// lookK0 is the normal size; on slow devices lookK grows (bigger pixels, fewer to draw), up to lookKMax.
+let lookK = 2, lookK0 = 2, lookKMax = 4;
+const lookPt = () => +LP.get('px') || (LOOK === 'ps1' ? 3 : 1.5); // wanted pixel size in points
+const BUF = new THREE.Vector2();
+function sizeLook() {
+  const dpr = renderer.getPixelRatio();
+  const k0 = Math.max(1, Math.round(lookPt() * dpr));
+  if (k0 !== lookK0) { lookK += k0 - lookK0; lookK0 = k0; }
+  lookKMax = Math.max(lookK0 + 1, Math.round(lookK0 * 2));
+  lookK = Math.min(lookKMax, Math.max(lookK0, lookK));
+  renderer.getDrawingBufferSize(BUF);
+  const w = Math.ceil(BUF.x / lookK), h = Math.ceil(BUF.y / lookK);
+  // the picture is a touch wider/taller than the screen (rounding up): centre it
+  const off = new THREE.Vector2((w * lookK - BUF.x) / 2, (h * lookK - BUF.y) / 2);
+  if (lookRT) { lookRT.setSize(w, h); postMat.uniforms.res.value.set(w, h); postMat.uniforms.k.value = lookK; postMat.uniforms.off.value.copy(off); }
+  return { w, h, off };
+}
+function lookStep(d) {
+  const k = Math.min(lookKMax, Math.max(lookK0, lookK + d));
+  if (k === lookK) return;
+  lookK = k; sizeLook();
 }
 function setupLook() {
   if (!LOOK) return;
-  const [w, h] = lookSize();
+  lookK = lookK0 = Math.max(1, Math.round(lookPt() * renderer.getPixelRatio()));
+  const { w, h, off } = sizeLook();
   lookRT = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, depthBuffer: true });
   // the shader writes these straight to the screen, so keep them in screen (sRGB) values, not linear
   const pal = (PALETTES[+LP.get('pal') || 0]).map(c => new THREE.Color(c).convertLinearToSRGB());
   postMat = new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: lookRT.texture }, res: { value: new THREE.Vector2(w, h) },
+    uniforms: { tDiffuse: { value: lookRT.texture }, res: { value: new THREE.Vector2(w, h) }, k: { value: lookK }, off: { value: off },
       pc: { value: [0, 1, 2, 3].map(i => pal[Math.min(i, pal.length - 1)]) }, n: { value: pal.length },
       contrast: { value: +LP.get('c') || 1.25 }, two: { value: LP.has('two') ? 1 : 0 } },
     defines: { MODE: LOOK === 'ps1' ? 0 : LOOK === 'pixel' ? 2 : 1 },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform vec2 res; uniform vec3 pc[4]; uniform int n; uniform float contrast; uniform int two;
+      uniform sampler2D tDiffuse; uniform vec2 res; uniform float k; uniform vec2 off; uniform vec3 pc[4]; uniform int n; uniform float contrast; uniform int two;
       varying vec2 vUv;
       float bayer4(vec2 p){ ivec2 i = ivec2(mod(p, 4.)); int k = i.x + i.y * 4;
         float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[k] + .5) / 16.; }
       void main(){
-        vec4 c = texture2D(tDiffuse, vUv);
+        // which room pixel this screen pixel belongs to: exactly k x k screen pixels each
+        vec2 px = floor((gl_FragCoord.xy + off) / k);
+        vec4 c = texelFetch(tDiffuse, ivec2(clamp(px, vec2(0.), res - 1.)), 0);
         gl_FragColor = c;
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         vec3 col = gl_FragColor.rgb;
-        vec2 px = floor(vUv * res);
         float b = bayer4(px);
       #if MODE == 2
         // pixel: the low-res picture in full colour, no dither
@@ -760,7 +826,7 @@ function setupLook() {
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
   postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   renderer.domElement.style.imageRendering = 'pixelated';
-  addEventListener('resize', () => { const [w2, h2] = lookSize(); lookRT.setSize(w2, h2); postMat.uniforms.res.value.set(w2, h2); });
+  addEventListener('resize', () => { sizeLook(); redraw = true; });
   // PS1 wobble: snap every vertex to a coarse screen grid
   if (LOOK === 'ps1') {
     const snap = (+LP.get('snap') || 1) * h / 2;
@@ -858,7 +924,7 @@ function debugPanel() {
   B('hide', () => box.remove());
   function render() {
     info.textContent = [
-      'gpu: ' + gpuName, 'quality: ' + quality + '  pixel ratio: ' + ratio.toFixed(2) + '  shadows: ' + renderer.shadowMap.enabled,
+      'gpu: ' + gpuName, 'quality: ' + quality + '  pixel ratio: ' + ratio.toFixed(2) + (lookRT ? '  room pixel: ' + lookK + ' screen px' : '') + '  shadows: ' + renderer.shadowMap.enabled,
       'highp float: ' + (hp && hp.precision) + '  tex units: ' + gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) + '  frag uniforms: ' + gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS),
       'programs: ' + renderer.info.programs.length + '  calls: ' + renderer.info.render.calls,
       'exposure: ' + renderer.toneMappingExposure.toFixed(2) + '  tone: ' + renderer.toneMapping + '  env: ' + scene.environmentIntensity.toFixed(2),
